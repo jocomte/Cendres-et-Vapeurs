@@ -1,0 +1,34 @@
+/* Moniteur */
+.stretch { align-items: stretch; }
+.mon-live { flex: 1 1 300px; padding: 24px; }
+.mon-chart { flex: 999 1 560px; min-width: 0; padding: 20px; }
+.chart-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.chart { width: 100%; height: 240px; background: var(--suie-2); border-radius: 4px; display: block; }
+
+.meter { height: 18px; border: 2px solid var(--trait-3); border-radius: 9px; background: var(--suie-2); position: relative; overflow: hidden; }
+.meter i { display: block; height: 100%; transition: width .6s; }
+.meter b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+.meter-scale { display: flex; justify-content: space-between; font-size: 11px; }
+.status { margin: 0; font-weight: 600; font-size: 18px; }
+
+.metrics { margin-top: 22px; }
+.metric { padding: 16px; }
+.metric-value { font-size: 26px; font-weight: 600; }
+.metric-value .muted { font-size: 13px; font-weight: 400; }
+
+
+/* ---------- Manomètre ---------- */
+.manometer { width: 100%; max-width: 280px; margin: 0 auto; display: block; filter: drop-shadow(0 8px 14px #000000c0); }
+.mano-num { font: 600 9px var(--f-texte); fill: #c9b89a; }
+.mano-unit { font: 9px var(--f-texte); fill: #8a7a62; letter-spacing: .12em; }
+.mano-value { font: 34px var(--f-titre); }
+.mano-needle { transform-origin: 100px 100px; transition: transform .9s cubic-bezier(.3, 1.5, .5, 1); filter: drop-shadow(0 0 4px #000); }
+
+/* ---------- Courbe ---------- */
+.chart { box-shadow: inset 0 2px 10px #000000c0; }
+.chart-line { filter: drop-shadow(0 0 4px currentColor); }
+.chart-head-dot { animation: pulse 1.2s ease-in-out infinite; }
+.meter { box-shadow: inset 0 2px 6px #000000c0; }
+.metric { transition: transform .2s; }
+.metric:hover { transform: translateY(-2px); }
+.metric-value { font-variant-numeric: tabular-nums; }

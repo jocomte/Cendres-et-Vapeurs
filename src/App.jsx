@@ -8,6 +8,7 @@ import { PAGES } from './constants/roles';
 
 import Login from './pages/Login';
 import TwoFactor from './pages/TwoFactor';
+import Register from './pages/Register';
 import Vitrine from './pages/Vitrine';
 import Panier from './pages/Panier';
 import Planning from './pages/Planning';
@@ -30,7 +31,8 @@ export default function App() {
   // Titre de l'onglet du navigateur
   useEffect(() => {
     const page = PAGES.find(p => `/${p.path}` === location.pathname);
-    document.title = `${page ? page.label : 'Connexion'} — Cendres & Vapeur`;
+    const label = page ? page.label : location.pathname === '/inscription' ? 'Inscription' : 'Connexion';
+    document.title = `${label} — Cendres & Vapeur`;
   }, [location.pathname]);
 
   return (
@@ -40,6 +42,7 @@ export default function App() {
         <Routes location={location}>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/inscription" element={<Register />} />
           <Route path="/2fa" element={<TwoFactor />} />
           {PAGES.map(page => {
             const Page = PAGE_COMPONENTS[page.path];

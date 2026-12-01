@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Serveur Python
+server/.env
+server/.venv/
+__pycache__/
+server/users.json

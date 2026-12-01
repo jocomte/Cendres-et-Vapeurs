@@ -16,11 +16,21 @@ api.interceptors.request.use(config => {
 
 api.interceptors.response.use(
   response => response.data,
-  error =>
-    Promise.reject({
-      status: error.response?.status ?? 500,
-      detail: error.response?.data?.detail ?? 'Serveur injoignable.'
-    })
+  error => {
+    const status = error.response?.status ?? 500;
+    // Jeton refusé sur une route protégée → on prévient AuthContext, qui déconnecte
+    const isAuthRoute = error.config?.url?.startsWith('/api/auth/');
+    if (status === 401 && !isAuthRoute && session.token()) window.dispatchEvent(new Event('cv:unauthorized'));
+    const detail = error.response?.data?.detail;
+    // Pas de réponse, ou erreur 5xx sans message → le serveur Python ne tourne pas (le proxy Vite ne le trouve pas)
+    const serverDown = !error.response || (status >= 500 && typeof detail !== 'string');
+    return Promise.reject({
+      status,
+      detail: typeof detail === 'string'
+        ? detail
+        : serverDown ? 'serveur Python éteint : lancez server/start-server.bat (port 8000).' : 'requête refusée.'
+    });
+  }
 );
 
 export default api;

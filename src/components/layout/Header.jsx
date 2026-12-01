@@ -13,7 +13,7 @@ export default function Header() {
   const { role, userName, logout } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const logged = role && pathname !== '/login' && pathname !== '/2fa';
+  const logged = role && !['/login', '/2fa', '/inscription'].includes(pathname);
 
   const quit = () => {
     logout();

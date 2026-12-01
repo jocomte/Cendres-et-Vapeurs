@@ -1,20 +1,22 @@
-/* Connexion — étape 1/2 : adresse + mot de passe (+ rôle de démo) */
+/* Connexion — étape 1/2 : adresse + mot de passe (+ rôle, en mode démo uniquement) */
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABEL } from '../constants/roles';
 import { isMail } from '../utils/format';
-import { USE_MOCK } from '../config';
+import { USE_MOCK_AUTH } from '../config';
 import { Gear } from '../components/icons';
 import '../styles/pages/auth.css';
 
 export default function Login() {
   const { email: savedEmail, requestCode, enterAsGuest } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState(savedEmail);
+  // En mode démo l'adresse est pré-remplie ; en mode réel, chacun tape la sienne
+  const [email, setEmail] = useState(USE_MOCK_AUTH ? savedEmail : '');
   const [pwd, setPwd] = useState('');
   const [demoRole, setDemoRole] = useState('admin');
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false); // envoi SMTP en cours (1 à 3 s)
   const mailRef = useRef(null);
   const pwdRef = useRef(null);
 
@@ -22,13 +24,17 @@ export default function Login() {
     e.preventDefault();
     // Validation côté client (le serveur revalidera de son côté)
     if (!isMail(email)) { setError('422 — adresse invalide.'); return mailRef.current.focus(); }
-    if (pwd.length < 4) { setError('401 — mot de passe trop court (4 caractères min. pour la démo).'); return pwdRef.current.focus(); }
+    if (USE_MOCK_AUTH && pwd.length < 4) { setError('401 — mot de passe trop court (4 caractères min. pour la démo).'); return pwdRef.current.focus(); }
+    if (!pwd) { setError('422 — mot de passe requis.'); return pwdRef.current.focus(); }
+    setSending(true);
     try {
       await requestCode(email, pwd, demoRole);
       setError('');
       navigate('/2fa');
     } catch (err) {
       setError(`${err.status} — ${err.detail}`);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -64,7 +70,8 @@ export default function Login() {
           <label className="lbl" htmlFor="f-pwd">Mot de passe</label>
           <input id="f-pwd" ref={pwdRef} className="fld" type="password" autoComplete="current-password" placeholder="••••••••" value={pwd} onChange={e => setPwd(e.target.value)} />
         </div>
-        {USE_MOCK && (
+        {/* Mode démo : on choisit son rôle. Mode réel : le rôle vient du compte côté serveur. */}
+        {USE_MOCK_AUTH && (
           <div>
             <label className="lbl" htmlFor="f-role">Accréditation (démo)</label>
             <select id="f-role" className="fld" value={demoRole} onChange={e => setDemoRole(e.target.value)}>
@@ -73,8 +80,12 @@ export default function Login() {
           </div>
         )}
         {error && <p className="err" role="alert">{error}</p>}
-        <button className="btn" type="submit">Transmettre l'identité</button>
+        <button className="btn" type="submit" disabled={sending}>
+          {sending ? 'Envoi du télégramme…' : "Transmettre l'identité"}
+        </button>
+        {!USE_MOCK_AUTH && <p className="muted tiny m0">Un code à 6 chiffres sera envoyé par e-mail à cette adresse.</p>}
         <button className="btn ghost" type="button" onClick={guest}>Entrer en invité (lecture seule)</button>
+        <p className="muted small m0 center-text">Pas encore citoyen ? <Link to="/inscription">Demander la citoyenneté</Link></p>
       </form>
     </section>
   );

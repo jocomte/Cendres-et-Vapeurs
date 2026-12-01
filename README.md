@@ -1,4 +1,4 @@
-# Cendres et Vapeur — Application React
+# Cendres & Vapeur — Front-End React
 
 Conversion en React de la maquette HTML du comptoir de troc « Cendres & Vapeur »
 (TP Fullstack, février 2026).
@@ -29,9 +29,60 @@ npm run lint     # vérifie le code (oxlint)
 
 ---
 
+## Connexion réelle : inscription + code 2FA envoyé par e-mail (SMTP)
+
+Le dossier `server/` contient une petite API **FastAPI** qui gère l'inscription,
+la vérification du mot de passe et l'envoi du code 2FA par SMTP (issue #9).
+Le mot de passe SMTP reste sur le serveur : il n'est jamais visible dans le code React.
+
+### 1. Configurer l'envoi des e-mails
+
+Dans `server/`, copier `.env.example` en `.env` puis choisir :
+
+- **Gmail** (les e-mails arrivent vraiment dans la boîte) : activer la validation
+  en deux étapes du compte Google, créer un *mot de passe d'application* sur
+  https://myaccount.google.com/apppasswords et le coller dans `SMTP_PASSWORD`.
+  `SMTP_USER` et `SMTP_FROM` = votre adresse Gmail.
+- **Mailtrap Sandbox** (outil cité dans le PDF) : les e-mails sont capturés dans
+  la boîte de test Mailtrap, ils n'arrivent pas chez le destinataire.
+
+Mettre votre adresse dans `ADMIN_EMAILS` pour devenir administrateur en vous inscrivant.
+
+### 2. Lancer le serveur (deuxième terminal)
+
+```bash
+cd server
+python -m venv .venv
+.venv\Scripts\activate          # Windows  (macOS / Linux : source .venv/bin/activate)
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+Doc interactive des endpoints : http://localhost:8000/docs
+
+### 3. Côté front
+
+`.env` à la racine : `VITE_USE_MOCK_AUTH=false` (vraie connexion), le reste du site
+peut rester simulé (`VITE_USE_MOCK=true`). Relancer `npm run dev` après modification du `.env`.
+
+| Endpoint | Rôle |
+|---|---|
+| `POST /api/auth/register` | crée le compte (mot de passe haché scrypt) et envoie un code |
+| `POST /api/auth/login` | vérifie le mot de passe et envoie un code |
+| `POST /api/auth/resend` | renvoie un code (1 envoi max toutes les 30 s) |
+| `POST /api/auth/verify-2fa` | vérifie le code → `{ token, role, name }` (JWT valable 2 h) |
+
+Sécurité : code à 6 chiffres tiré au hasard (module `secrets`), stocké haché, expiré
+après 5 min, 5 essais maximum ; le rôle n'est accordé qu'après le code 2FA ; jeton
+expiré → session effacée ; message d'erreur identique si l'adresse n'existe pas
+(on ne révèle pas quels comptes existent).
+
+⚠ Les comptes sont stockés dans `server/users.json` pour la démo. Ils sont à
+remplacer par la table PostgreSQL du back de l'équipe (fichier `server/users.py`).
+
 ## Mode simulé / mode API
 
-Copiez `.env.example` vers `.env` pour configurer l'application localement :
+Le fichier `.env` contient un interrupteur :
 
 ```
 VITE_USE_MOCK=true                    # true = tout est simulé dans le navigateur
@@ -44,7 +95,7 @@ viennent les données.
 
 | Fonctionnalité | Simulé aujourd'hui | Ce qu'il faut côté serveur |
 |---|---|---|
-| Connexion + 2FA | code fixe `418207`, rôle choisi dans le formulaire | `POST /api/auth/login`, `POST /api/auth/verify-2fa` → `{ token, role }`, envoi du code via Mailtrap |
+| Connexion + 2FA | **réelle** via `server/` (`VITE_USE_MOCK_AUTH=false`), ou code fixe `418207` en démo | voir la section ci-dessus |
 | Produits, votes | données de `src/data/products.js` | `GET /api/products`, ★`GET /api/products/:id`, `POST/DELETE /api/products/:id/like`, `PATCH /api/products/:id` |
 | Bourse du cuivre | calcul dans `ShopContext` | idéalement calculée par le serveur |
 | Remises | `src/data/products.js` | `POST /api/promos/validate` |

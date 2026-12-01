@@ -24,5 +24,12 @@ export function displayName(email, role) {
     .join(' ');
 }
 
+/** Règle de mot de passe (identique au serveur). Renvoie un message ou '' */
+export function passwordProblem(pwd) {
+  if (pwd.length < 8) return 'mot de passe trop court (8 caractères minimum).';
+  if (!/[A-Za-z]/.test(pwd) || !/\d/.test(pwd)) return 'le mot de passe doit contenir au moins une lettre et un chiffre.';
+  return '';
+}
+
 /** Couleur du taux de soufre : vert, orange (vigilance) ou rouge (alerte) */
 export const sulfurColor = (sulfur, alert) => (alert ? '#FF6A5A' : sulfur > 60 ? '#F0A04B' : '#8FCB7A');

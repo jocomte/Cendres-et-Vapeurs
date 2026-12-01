@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cendres &amp; Vapeur — Comptoir de la zone franche</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   CENDRES & VAPEUR — thème « Cuivre & Suie »
+   ========================================================= */
+:root{
+  --suie:#120F0C; --suie-2:#0E0B09; --plaque:#1C1713; --plaque-2:#241D17;
+  --trait:#3a2e24; --trait-2:#5a4632; --trait-3:#6e5a44;
+  --texte:#EFE6D2; --texte-2:#C9B89A;
+  --cuivre:#B87333; --laiton:#D4A75A; --laiton-clair:#F0C987;
+  --hausse:#F0A04B; --baisse:#8FC1EE; --ok:#8FCB7A; --danger:#FF6A5A;
+  --accent:var(--cuivre);
+  --f-titre:'Special Elite',monospace; --f-texte:'IBM Plex Mono',monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--suie);color:var(--texte);font:15px/1.5 var(--f-texte)}
+body.alert{--accent:#FF5A4A}
+h1,h2,h3{font-family:var(--f-titre);font-weight:400;letter-spacing:.02em;margin:0}
+a{color:var(--laiton)} a:hover{color:var(--laiton-clair)}
+:focus-visible{outline:3px solid var(--laiton-clair);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hidden{display:none!important}
+.wrap{max-width:1320px;margin:0 auto;padding:0 24px}
+
+/* Plaques en cuivre brossé */
+.plate{border:2px solid transparent;border-radius:6px;
+  background:linear-gradient(var(--plaque),var(--plaque)) padding-box,
+  repeating-linear-gradient(118deg,#6e4220 0 2px,#b87333 2px 5px,#e3a96b 5px 7px,#8a5530 7px 10px) border-box;
+  box-shadow:inset 0 0 0 1px #00000080,0 8px 24px #00000066}
+body.alert .plate{background:linear-gradient(var(--plaque),var(--plaque)) padding-box,
+  repeating-linear-gradient(118deg,#5a1410 0 2px,#d8443a 2px 5px,#ff7a6a 5px 7px,#7a1c16 7px 10px) border-box}
+
+/* Boutons et champs */
+.btn{font:600 14px var(--f-texte);min-height:44px;padding:10px 18px;border-radius:4px;border:2px solid var(--laiton);
+  background:var(--laiton);color:#1A140E;cursor:pointer;transition:transform .15s,background .15s}
+.btn:hover{background:var(--laiton-clair);transform:translateY(-1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.ghost{background:transparent;color:var(--texte);border-color:var(--trait-3)} .ghost:hover{background:#2A221B}
+.btn.sm{min-height:36px;padding:4px 12px}
+.on{background:var(--laiton)!important;color:#1A140E!important;border-color:var(--laiton)!important}
+.fld{font:15px var(--f-texte);width:100%;min-height:44px;padding:10px 12px;background:var(--suie-2);color:var(--texte);
+  border:2px solid var(--trait-2);border-radius:4px}
+.fld:focus{border-color:var(--laiton)}
+.lbl{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--texte-2);margin-bottom:6px}
+.kicker{margin:0 0 6px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--cuivre)}
+.muted{color:var(--texte-2)} .err{margin:0;color:#FF8A7A;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}
+.col{display:flex;flex-direction:column;gap:14px}
+.chip{border:1px solid var(--trait-2);padding:4px 10px;border-radius:3px;font-size:12px;color:var(--texte-2)}
+
+/* Rouages */
+@keyframes spin{to{transform:rotate(360deg)}} @keyframes spinr{to{transform:rotate(-360deg)}} @keyframes pulse{50%{opacity:.5}}
+.gear{animation:spin 7s linear infinite}.gear2{animation:spinr 5s linear infinite}
+.fast .gear{animation-duration:1.1s}.fast .gear2{animation-duration:.8s}
+.blink{animation:pulse 1s steps(2) infinite}
+@media (prefers-reduced-motion:reduce){.gear,.gear2,.blink{animation:none}}
+
+/* Tables */
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--texte-2);padding:10px;border-bottom:2px solid var(--trait-2)}
+.tbl td{padding:10px;border-bottom:1px solid #2f261e;vertical-align:middle}
+.scroll{overflow-x:auto}
+
+/* En-tête */
+#alertBanner{background:#8a1d16;color:#fff;padding:10px 24px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:600;text-align:center;flex-wrap:wrap}
+header{border-bottom:3px solid var(--accent);background:var(--suie-2)}
+.hdr{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding-top:14px;padding-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px;flex:1 1 250px;text-decoration:none;color:var(--texte)}
+.brand b{display:block;font:24px/1.1 var(--f-titre);letter-spacing:.06em}
+.brand small{font-size:11px;letter-spacing:.18em;color:var(--texte-2);text-transform:uppercase}
+#nav{display:flex;flex-wrap:wrap;gap:6px;flex:3 1 640px}
+.nav-btn{min-height:44px;padding:8px 12px;border-radius:4px;font:500 13px var(--f-texte);cursor:pointer;display:flex;align-items:center;gap:6px;
+  background:transparent;color:var(--texte);border:2px solid var(--trait);text-decoration:none}
+.nav-btn:hover{background:#2A221B;color:var(--texte)}
+.nav-btn[aria-current=page]{background:var(--laiton);color:#1A140E;border-color:var(--laiton)}
+.nav-btn.locked{color:#9C8E78;border-style:dashed}
+.badge{background:var(--cuivre);color:var(--suie);border-radius:10px;padding:0 7px;font-size:12px;font-weight:600}
+.so2{min-height:44px;padding:6px 12px;border-radius:22px;border:2px solid var(--accent);background:var(--suie-2);color:var(--texte);
+  font:600 13px var(--f-texte);cursor:pointer;display:flex;align-items:center;gap:8px;text-decoration:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.who{font-size:12px;padding:6px 10px;border:1px dashed var(--trait-3);border-radius:4px;color:var(--texte-2)}
+.who strong{color:var(--laiton-clair)}
+
+main{padding-top:28px;padding-bottom:48px;min-height:70vh}
+footer{border-top:1px solid #2f261e;background:var(--suie-2)}
+footer .wrap{padding-top:12px;padding-bottom:12px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;font-size:12px;color:var(--texte-2)}
+
+/* Vitrine */
+.grid-shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{padding:18px;display:flex;flex-direction:column;gap:10px}
+.card-top{display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--texte-2)}
+.price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.price .v{font-size:26px;font-weight:600;color:var(--laiton-clair)}
+.trend{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600}
+.like{min-height:44px;padding:8px 12px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:6px;font:600 14px var(--f-texte);
+  background:transparent;color:var(--laiton-clair);border:2px solid var(--trait-3)}
+.like[aria-pressed=true]{background:var(--cuivre);color:var(--suie);border-color:var(--cuivre)}
+.details{border-top:1px dashed var(--trait-2);padding-top:10px;font-size:12px;color:var(--texte-2);display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.details span:nth-child(even){text-align:right;color:var(--texte)}
+
+/* Tunnel */
+.steps{list-style:none;margin:0 0 20px;padding:0;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.steps li{padding:6px 12px;border-radius:3px;border:1px dashed var(--trait-2);color:var(--texte-2)}
+.steps li.done{background:#2A221B;color:var(--ok);border-style:solid}
+.steps li.cur{background:var(--laiton);color:#1A140E;border-color:var(--laiton)}
+.sum{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:14px}
+.sum .tot{border-top:2px solid var(--trait-2);padding-top:8px;font-weight:600}
+.invoice{max-width:760px;margin:0 auto;background:#F3EAD7;color:#2A1F15;padding:44px;border-radius:4px;box-shadow:0 10px 30px #00000088}
+.invoice .tbl th{color:#5a4632;border-color:#6e4220} .invoice .tbl td{border-color:#cdbb9a}
+
+/* Planning */
+.cal-h,.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-h{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--texte-2);margin-bottom:6px;text-align:center}
+.day{min-height:92px;padding:6px;border-radius:4px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;
+  font:12px var(--f-texte);color:var(--texte);border:1px solid var(--trait)}
+.day.p0{background:#1C1713}.day.p1{background:#3a2a1a;border-color:#5a4632}.day.p2{background:#5e3a1c;border-color:#8a5530}.day.p3{background:#7a2a1c;border-color:#c8503a}
+.day[aria-pressed=true]{outline:3px solid var(--laiton-clair);outline-offset:1px}
+.ev{font-size:10px;line-height:1.2;border-left:3px solid;padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.bars{margin-top:auto;display:flex;gap:2px;width:100%} .bars i{flex:1;height:4px;border-radius:2px}
+.today{font-size:9px;background:var(--laiton);color:#1A140E;padding:1px 4px;border-radius:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--texte-2)}
+.legend span{display:flex;align-items:center;gap:6px} .legend i{width:14px;height:14px;display:inline-block}
+.evt{padding:8px 10px;background:var(--suie-2);border-left:4px solid;border-radius:3px;font-size:13px;list-style:none}
+.note{padding:10px;border:1px dashed var(--trait-2);border-radius:3px;font-size:13px}
+.note div{font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+
+/* Moniteur */
+.big{font:72px/1 var(--f-titre)}
+.meter{height:18px;border:2px solid var(--trait-3);border-radius:9px;background:var(--suie-2);position:relative;overflow:hidden}
+.meter i{display:block;height:100%;transition:width .6s}
+.meter b{position:absolute;top:0;bottom:0;left:53.5%;width:2px;background:#fff}
+.grid-4{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+
+/* Chat */
+.chat{display:flex;flex-direction:column;height:520px;padding:0}
+#chatLog{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:72%;padding:10px 14px;border-radius:6px;align-self:flex-start;background:var(--suie-2);border:1px solid var(--trait)}
+.msg.me{align-self:flex-end;background:#3a2a1a;border-color:var(--cuivre)}
+.msg small{display:block;font-size:11px;letter-spacing:.08em;color:var(--texte-2);margin-bottom:3px}
+.msg.me small{color:var(--laiton-clair)}
+
+/* Journal */
+.log{list-style:none;margin:0;padding:10px 20px}
+.log li{display:flex;gap:14px;align-items:baseline;padding:10px 0;border-bottom:1px solid #2f261e;flex-wrap:wrap}
+
+/* Dashboard */
+.kpi{padding:18px} .kpi b{display:block;font:38px var(--f-titre);color:var(--laiton-clair)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:-2px}
+.tab{min-height:44px;padding:8px 18px;border-radius:4px 4px 0 0;cursor:pointer;font:600 13px var(--f-texte);background:var(--plaque);color:var(--texte);border:2px solid var(--trait)}
+.tab[aria-selected=true]{background:var(--laiton);color:#1A140E;border-color:var(--laiton)}
+
+/* Toast + chargement */
+#toast{position:fixed;right:24px;bottom:24px;z-index:60;background:var(--suie-2);border:2px solid #FF5A4A;border-radius:4px;padding:14px 18px;
+  font:13px var(--f-texte);color:#FFB4A8;box-shadow:0 10px 30px #000a;max-width:380px}
+#loader{position:fixed;inset:0;z-index:50;background:#120F0Cdd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#loader span{font:20px var(--f-titre);color:var(--laiton-clair)}
+
+@media print{ header,footer,#alertBanner,.noprint{display:none!important} body{background:#fff} .invoice{box-shadow:none} }
+@media (max-width:640px){ .big{font-size:54px} .msg{max-width:90%} .invoice{padding:22px} }
+</style>
+</head>
+<body>
+
+<!-- Bandeau d'alerte (affiché quand le soufre dépasse le seuil) -->
+<div id="alertBanner" role="alert" class="hidden">
+  <span class="dot blink" style="background:#FFD0C8;width:12px;height:12px"></span>
+  <span>ALERTE ROUGE — soufre à <span id="alertVal">0</span> ppm (seuil 75). Masques obligatoires, rejoignez les abris pressurisés.</span>
+</div>
+
+<header>
+  <div class="wrap hdr">
+    <a class="brand" href="#vitrine" aria-label="Cendres et Vapeur, accueil">
+      <span style="position:relative;width:54px;height:44px" aria-hidden="true">
+        <svg class="gear" width="40" height="40" viewBox="0 0 40 40" style="position:absolute;left:0;top:2px"><circle cx="20" cy="20" r="14" fill="none" stroke="#D4A75A" stroke-width="6" stroke-dasharray="4.4 3"/><circle cx="20" cy="20" r="8" fill="none" stroke="#D4A75A" stroke-width="3"/><circle cx="20" cy="20" r="3" fill="#D4A75A"/></svg>
+        <svg class="gear2" width="26" height="26" viewBox="0 0 40 40" style="position:absolute;left:30px;top:0"><circle cx="20" cy="20" r="14" fill="none" stroke="#B87333" stroke-width="7" stroke-dasharray="4.4 3"/><circle cx="20" cy="20" r="4" fill="#B87333"/></svg>
+      </span>
+      <span><b>CENDRES &amp; VAPEUR</b><small>Comptoir de la zone franche · an 12</small></span>
+    </a>
+    <nav id="nav" aria-label="Navigation principale"></nav>
+    <div id="hdrRight" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
+  </div>
+</header>
+
+<main id="app" class="wrap" tabindex="-1"></main>
+
+<footer>
+  <div class="wrap">
+    <span>Dernier signal : <span id="lastLog" style="color:var(--texte)"></span></span>
+    <span>API REST v0.4.2 · FastAPI · PostgreSQL · 200 OK</span>
+  </div>
+</footer>
+
+<div id="toast" role="status" aria-live="assertive" class="hidden"></div>
+
+<div id="loader" class="fast hidden" role="status" aria-label="Chargement">
+  <div style="position:relative;width:150px;height:110px" aria-hidden="true">
+    <svg class="gear" width="100" height="100" viewBox="0 0 40 40" style="position:absolute;left:0;top:6px"><circle cx="20" cy="20" r="14" fill="none" stroke="#D4A75A" stroke-width="6" stroke-dasharray="4.4 3"/><circle cx="20" cy="20" r="8" fill="none" stroke="#D4A75A" stroke-width="3"/><circle cx="20" cy="20" r="3" fill="#D4A75A"/></svg>
+    <svg class="gear2" width="62" height="62" viewBox="0 0 40 40" style="position:absolute;left:84px;top:0"><circle cx="20" cy="20" r="14" fill="none" stroke="#B87333" stroke-width="7" stroke-dasharray="4.4 3"/><circle cx="20" cy="20" r="4" fill="#B87333"/></svg>
+  </div>
+  <span>Mise en pression des rouages…</span>
+</div>
+
+<script>
+"use strict";
+/* =========================================================
+   1. DONNÉES (simulent les réponses de l'API FastAPI)
+   ========================================================= */
+const PRODUCTS = [
+  { id:'p1', name:'Masque filtrant au charbon', cat:'Survie',    desc:'Double cartouche, joint en cuir huilé. Tient 40 heures de brume soufrée.', base:48, likes:31, stock:14 },
+  { id:'p2', name:'Bidon d’eau purifiée 5 L',   cat:'Vivres',    desc:'Filtrée trois fois à la chaudière centrale, scellée à la cire.',           base:22, likes:44, stock:60 },
+  { id:'p3', name:'Engrenage de laiton n°7',    cat:'Mécanique', desc:'48 dents usinées à la main. Compatible pompes de la Guilde.',               base:15, likes:12, stock:120 },
+  { id:'p4', name:'Lampe à huile de schiste',   cat:'Éclairage', desc:'Verre trempé, mèche réglable, 9 heures d’autonomie.',                       base:34, likes:27, stock:22 },
+  { id:'p5', name:'Bobine de fil de cuivre',    cat:'Mécanique', desc:'50 mètres gainés de toile. Monnaie d’échange courante.',                    base:19, likes:38, stock:45 },
+  { id:'p6', name:'Ration lyophilisée',         cat:'Vivres',    desc:'Lentilles et lichen fumé. Se conserve un hiver entier.',                    base:9,  likes:19, stock:200 },
+  { id:'p7', name:'Valve de surpression',       cat:'Mécanique', desc:'Tarée à 6 bars. Empêche votre chaudière de vous emporter.',                 base:57, likes:8,  stock:6 },
+  { id:'p8', name:'Graines de lichen azuré',    cat:'Culture',   desc:'Pousse sans soleil. Sachet de 200 graines.',                                base:6,  likes:23, stock:80 }
+];
+const ROLE_LABEL = { invite:'Invité', user:'Utilisateur', editor:'Éditeur', admin:'Administrateur' };
+const ROLE_LVL   = { invite:0, user:1, editor:2, admin:3 };
+const PROMOS = {
+  VAPEUR10:  { type:'pct', v:10, label:'VAPEUR10 (−10 %)' },
+  CUIVRE5:   { type:'abs', v:5,  label:'CUIVRE5 (−5 Cu)' },
+  CONSEIL20: { type:'pct', v:20, label:'CONSEIL20 (−20 %)' }
+};
+const OTP = '418207'; // code 2FA de démo (normalement généré et envoyé par l'API)
+
+// Pages : [route, libellé, niveau requis]
+const PAGES = [
+  ['vitrine','Vitrine',0], ['panier','Panier',1], ['planning','Planning',0], ['moniteur','Moniteur',0],
+  ['telegraphe','Télégraphe',2], ['poste','Bureau de poste',0], ['journal','Journal',0], ['dashboard','Dashboard',2]
+];
+
+// Calendrier février 2026 (le 1er est un dimanche)
+const EVT_KIND = {
+  rav:{ color:'#8FCB7A', short:'Ravitaillement',  label:'Ravitaillement — convoi nord',   time:'07 h 00' },
+  mnt:{ color:'#F0A04B', short:'Maint. chaudière', label:'Maintenance de la chaudière B',  time:'10 h 00' },
+  cvf:{ color:'#8FC1EE', short:'Couvre-feu',       label:'Couvre-feu renforcé',            time:'21 h 00' },
+  cns:{ color:'#D9A6F0', short:'Conseil',          label:'Séance du Grand Conseil',        time:'15 h 00' },
+  alr:{ color:'#FF7A6A', short:'Exercice alerte',  label:'Exercice d’alerte soufre',       time:'18 h 00' },
+  fil:{ color:'#F0C987', short:'Filtres',          label:'Inspection des filtres à air',   time:'09 h 00' }
+};
+const EVENTS = { 2:['rav'],3:['mnt'],6:['cvf'],7:['cvf'],9:['rav','fil'],12:['mnt','cns','alr'],13:['cvf'],14:['cvf'],
+  16:['rav'],17:['mnt'],19:['alr','fil','mnt'],20:['cvf'],21:['cvf'],23:['rav','fil'],24:['mnt'],26:['cns','rav','alr','mnt'],27:['cvf'],28:['cvf'] };
+const PRESSURE = [
+  { name:'Jour calme', color:'#8FCB7A' }, { name:'Activité normale', color:'#D4A75A' },
+  { name:'Journée chargée', color:'#F0A04B' }, { name:'Haute pression', color:'#FF8A7A' }
+];
+
+/* =========================================================
+   2. ÉTAT DE L'APPLICATION
+   ========================================================= */
+const S = {
+  route:'login', role:null,
+  email:'ada.ferraille@zone-franche.org', pwd:'', loginRole:'admin', loginErr:'', code:'', codeErr:'',
+  products: PRODUCTS.map(p => ({ ...p, price:p.base, prev:p.base, liked:false, open:false })),
+  cart:{}, promo:'', promoApplied:null, promoErr:'', payStep:'cart', card:'', invoice:null,
+  orders:[
+    { num:'FAC-2026-0040', date:'08/02/2026', client:'Oscar Rivet',  items:3, total:71.5, status:'Livrée' },
+    { num:'FAC-2026-0041', date:'09/02/2026', client:'Lise Charbon', items:1, total:48,   status:'Payée' }
+  ],
+  sulfur:46, hist:Array.from({length:48},(_,i)=>42+Math.sin(i/4)*9+(i%5)), spikeN:0, alert:false,
+  day:12, shift:'matin',
+  notes:[
+    { day:12, shift:'matin', author:'Gaspard Soupape', text:'Chaudière B relancée à 5,2 bars. Rien à signaler côté valves.' },
+    { day:12, shift:'soir',  author:'Lise Charbon',    text:'Exercice d’alerte : 4 min pour rejoindre les abris. Trop lent, on refait jeudi.' }
+  ],
+  chat:[
+    { who:'Gaspard Soupape', role:'Admin',   t:'08:14', text:'Chaudière B relancée. Pression stable.', me:false },
+    { who:'Lise Charbon',    role:'Éditeur', t:'08:31', text:'40 bobines de cuivre arrivées avec le convoi nord, catalogue à jour.', me:false },
+    { who:'Gaspard Soupape', role:'Admin',   t:'08:33', text:'Parfait. Montez le stock, la demande grimpe.', me:false }
+  ],
+  contact:{ name:'', mail:'', subj:'Ravitaillement', msg:'' }, contactErr:'', sentId:null,
+  logs:[
+    { t:'08:40', who:'Convoi nord', text:'Arrivée de 40 bobines de cuivre au dépôt 3.', kind:'info' },
+    { t:'08:12', who:'Chaudière B', text:'Redémarrage réussi après maintenance.', kind:'ok' },
+    { t:'07:55', who:'Moniteur',    text:'Pic de soufre à 81 ppm, résorbé en 4 minutes.', kind:'alert' },
+    { t:'07:30', who:'Oscar Rivet', text:'A troqué 3 rations contre une lampe à huile.', kind:'info' }
+  ],
+  dashTab:'users',
+  users:[
+    { id:'u1', name:'Ada Ferraille',   mail:'ada.ferraille@zone-franche.org', role:'admin',  fa:true,  last:'à l’instant' },
+    { id:'u2', name:'Gaspard Soupape', mail:'g.soupape@zone-franche.org',     role:'admin',  fa:true,  last:'il y a 12 min' },
+    { id:'u3', name:'Lise Charbon',    mail:'lise.c@zone-franche.org',        role:'editor', fa:true,  last:'il y a 40 min' },
+    { id:'u4', name:'Oscar Rivet',     mail:'oscar.rivet@zone-franche.org',   role:'user',   fa:true,  last:'hier' },
+    { id:'u5', name:'Nina Vapeur',     mail:'nina.v@zone-franche.org',        role:'user',   fa:false, last:'il y a 3 jours' }
+  ]
+};
+
+/* =========================================================
+   3. OUTILS
+   ========================================================= */
+const $  = (sel, root=document) => root.querySelector(sel);
+const app = $('#app');
+// Échappement HTML : TOUT texte saisi par l'utilisateur passe par ici (anti-XSS)
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fr  = n => n.toFixed(2).replace('.', ',');
+const now = () => new Date().toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
+const lvl = () => ROLE_LVL[S.role || 'invite'];
+const isMail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const userName = () => S.role === 'invite' ? 'Visiteur anonyme'
+  : (S.email.split('@')[0] || 'citoyen').split(/[._-]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+const cartCount = () => Object.values(S.cart).reduce((a,b) => a+b, 0);
+const product = id => S.products.find(p => p.id === id);
+const sulfurColor = () => S.alert ? '#FF6A5A' : (S.sulfur > 60 ? '#F0A04B' : '#8FCB7A');
+
+function log(who, text, kind='info'){
+  S.logs.unshift({ t:now(), who, text, kind });
+  S.logs = S.logs.slice(0, 60);
+  renderFooter();
+  if (S.route === 'journal') render();
+}
+
+let toastTimer;
+function toast(status, detail){
+  const el = $('#toast');
+  el.textContent = `{ "status": ${status}, "detail": "${detail}" }`;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3000);
+}
+
+function withLoader(fn, ms=450){
+  $('#loader').classList.remove('hidden');
+  setTimeout(() => { $('#loader').classList.add('hidden'); fn(); }, ms);
+}
+
+function totals(){
+  const sub = Object.entries(S.cart).reduce((a,[id,q]) => a + product(id).price * q, 0);
+  const p = S.promoApplied;
+  const disc = !p ? 0 : (p.type === 'pct' ? sub * p.v / 100 : Math.min(p.v, sub));
+  return { sub, disc, total: sub - disc };
+}
+
+function bump(id, pct){ // bourse du cuivre : la demande fait monter le cours
+  const p = product(id);
+  p.prev = p.price;
+  p.price = Math.round(p.price * (1 + pct) * 100) / 100;
+}
+
+/* =========================================================
+   4. ROUTEUR (une "page" = un #hash dans l'URL)
+   ========================================================= */
+const ROUTES = ['login','2fa', ...PAGES.map(p => p[0])];
+
+function go(route){ location.hash = route; }
+
+function onHashChange(){
+  let route = location.hash.slice(1) || 'login';
+  if (!ROUTES.includes(route)) route = 'vitrine';
+
+  // Pas connecté → retour à la connexion
+  if (!S.role && route !== 'login' && route !== '2fa') { history.replaceState(null,'','#login'); route = 'login'; }
+  if (route === '2fa' && !S.pendingLogin) { history.replaceState(null,'','#login'); route = 'login'; }
+
+  // Contrôle des droits (simule un 401 / 403 de l'API)
+  const page = PAGES.find(p => p[0] === route);
+  if (page && lvl() < page[2]) {
+    toast(S.role === 'invite' ? 401 : 403, page[2] === 1 ? 'Accréditation Utilisateur requise.' : 'Réservé aux éditeurs et administrateurs.');
+    history.replaceState(null, '', '#' + S.route);
+    return;
+  }
+  if (route === 'panier' && S.payStep === 'invoice' && S.route !== 'panier') S.payStep = 'cart';
+
+  withLoader(() => {
+    S.route = route;
+    render();
+    window.scrollTo(0, 0);
+    app.focus({ preventScroll:true });
+  }, S.route === route ? 0 : 420);
+}
+
+/* =========================================================
+   5. RENDU
+   ========================================================= */
+function render(){
+  renderHeader();
+  renderFooter();
+  app.innerHTML = VIEWS[S.route]();
+  if (S.route === 'moniteur') updateAirUI();
+  document.title = (PAGES.find(p => p[0] === S.route)?.[1] || 'Connexion') + ' — Cendres & Vapeur';
+  if (S.route === 'telegraphe') scrollChat();
+}
+
+function renderHeader(){
+  const logged = S.role && S.route !== 'login' && S.route !== '2fa';
+  $('#nav').innerHTML = !logged ? '' : PAGES.map(([r,label,need]) => {
+    const locked = lvl() < need;
+    const badge = r === 'panier' && cartCount() ? `<span class="badge">${cartCount()}</span>` : '';
+    const lock  = locked ? `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>` : '';
+    return `<a class="nav-btn ${locked?'locked':''}" href="#${r}" ${S.route===r?'aria-current="page"':''}
+      aria-label="${label}${locked?' (verrouillé)':''}${badge?', '+cartCount()+' articles':''}">${lock}${label}${badge}</a>`;
+  }).join('');
+  $('#hdrRight').innerHTML = !logged ? '' : `
+    <a class="so2" href="#moniteur" aria-label="Taux de soufre : ${Math.round(S.sulfur)} ppm, voir le moniteur">
+      <span class="dot" id="so2Dot" style="background:${sulfurColor()}"></span>SO₂ <span id="so2Val">${Math.round(S.sulfur)}</span>
+    </a>
+    <span class="who">${esc(userName())} · <strong>${ROLE_LABEL[S.role]}</strong></span>
+    <button type="button" class="btn ghost" data-act="logout" style="padding:8px 12px">Quitter</button>`;
+}
+
+function renderFooter(){
+  const l = S.logs[0];
+  $('#lastLog').textContent = l ? `${l.t} — ${l.who} ${l.text}` : '';
+}
+
+const ARROW_UP   = `<svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="hausse"><path d="M8 1 L15 9 H10.5 V15 H5.5 V9 H1 Z" fill="#F0A04B" stroke="#8a5530"/></svg>`;
+const ARROW_DOWN = `<svg width="16" height="16" viewBox="0 0 16 16" role="img" aria-label="baisse"><path d="M8 15 L15 7 H10.5 V1 H5.5 V7 H1 Z" fill="#8FC1EE" stroke="#3d5f80"/></svg>`;
+const HEART      = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14 C2 9.5 1 7 1 5 a3.5 3.5 0 0 1 7 -1 a3.5 3.5 0 0 1 7 1 c0 2 -1 4.5 -7 9z" fill="currentColor"/></svg>`;
+
+function priceBlock(p){
+  const diff = p.price - p.prev, pct = p.prev ? diff / p.prev * 100 : 0;
+  const trend = diff > 0.004 ? `<span class="trend" style="color:var(--hausse)">${ARROW_UP}+${pct.toFixed(1).replace('.',',')} %</span>`
+              : diff < -0.004 ? `<span class="trend" style="color:var(--baisse)">${ARROW_DOWN}${pct.toFixed(1).replace('.',',')} %</span>`
+              : `<span class="muted" style="font-size:13px">= stable</span>`;
+  return `<span class="v">${fr(p.price)}</span><span class="muted" style="font-size:13px">Cu</span>${trend}`;
+}
+
+const VIEWS = {
+
+  /* ---------- CONNEXION ---------- */
+  login: () => `
+  <section aria-labelledby="t-login" class="row" style="gap:32px;align-items:stretch;padding-top:24px">
+    <div class="col" style="flex:1 1 420px;justify-content:center;gap:18px">
+      <p class="kicker">Terminal d'accès citoyen · relais 07</p>
+      <h1 id="t-login" style="font-size:clamp(38px,5vw,56px);line-height:1.02">Le cuivre ne dort jamais.<br>Vous non plus.</h1>
+      <p class="muted" style="margin:0;max-width:520px">Comptoir de troc de la colonie : vitrine aux prix vivants, moniteur d'air, planning des quarts et télégraphe interne. Identification en deux temps obligatoire.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="chip">FastAPI · JWT</span><span class="chip">2FA par e-mail (Mailtrap)</span><span class="chip">4 niveaux d'accès</span></div>
+    </div>
+    <form class="plate col" data-form="login" style="flex:1 1 380px;max-width:480px;padding:32px;gap:16px" novalidate>
+      <h2 style="font-size:26px">Preuve d'identité — étape 1/2</h2>
+      <div><label class="lbl" for="f-mail">Adresse du citoyen</label><input id="f-mail" class="fld" type="email" autocomplete="email" data-model="email" value="${esc(S.email)}"></div>
+      <div><label class="lbl" for="f-pwd">Mot de passe</label><input id="f-pwd" class="fld" type="password" autocomplete="current-password" data-model="pwd" placeholder="••••••••"></div>
+      <div><label class="lbl" for="f-role">Accréditation (démo)</label>
+        <select id="f-role" class="fld" data-model="loginRole">
+          ${['user','editor','admin'].map(r => `<option value="${r}" ${S.loginRole===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}
+        </select></div>
+      ${S.loginErr ? `<p class="err" role="alert">${S.loginErr}</p>` : ''}
+      <button class="btn" type="submit">Transmettre l'identité</button>
+      <button class="btn ghost" type="button" data-act="guest">Entrer en invité (lecture seule)</button>
+    </form>
+  </section>`,
+
+  /* ---------- 2FA ---------- */
+  '2fa': () => `
+  <section aria-labelledby="t-2fa" style="display:flex;justify-content:center;padding-top:32px">
+    <form class="plate col" data-form="otp" style="width:100%;max-width:560px;padding:36px;gap:18px" novalidate>
+      <h1 id="t-2fa" style="font-size:32px">Preuve de citoyenneté — étape 2/2</h1>
+      <p class="muted" style="margin:0">Un télégramme à 6 chiffres vient de partir vers <strong style="color:var(--texte)">${esc(S.email)}</strong>. Il expire dans 5 minutes.</p>
+      <div style="border:1px dashed var(--cuivre);padding:14px;border-radius:4px;background:var(--suie-2);font-size:13px">
+        <div class="lbl" style="font-size:11px">Boîte de test Mailtrap (simulée)</div>
+        Objet : Votre code d'accès au Comptoir — <strong style="color:var(--laiton-clair);font-size:18px;letter-spacing:.2em">${OTP}</strong>
+      </div>
+      <div><label class="lbl" for="f-code">Code reçu</label>
+        <input id="f-code" class="fld" inputmode="numeric" maxlength="6" autocomplete="one-time-code" data-model="code" style="font-size:24px;letter-spacing:.5em;text-align:center"></div>
+      ${S.codeErr ? `<p class="err" role="alert">${S.codeErr}</p>` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" style="flex:1">Vérifier</button><a class="btn ghost" href="#login" style="text-decoration:none;display:flex;align-items:center">Retour</a></div>
+    </form>
+  </section>`,
+
+  /* ---------- VITRINE ---------- */
+  vitrine: () => {
+    const cant = lvl() < 1;
+    const list = [...S.products].sort((a,b) => b.likes - a.likes);
+    return `
+  <section aria-labelledby="t-vit">
+    <div class="head">
+      <div><p class="kicker">La bourse du cuivre · cours en direct</p><h1 id="t-vit" style="font-size:clamp(30px,4vw,42px)">Vitrine — classée par pression populaire</h1></div>
+      <p class="muted" style="margin:0;max-width:420px;font-size:13px">Chaque consultation ou achat fait monter le cours ; l'offre le fait redescendre. Les flèches de laiton indiquent la dernière variation.</p>
+    </div>
+    ${cant ? `<p class="muted" style="margin:0 0 18px;padding:10px 14px;border:1px dashed var(--trait-3);border-radius:4px;font-size:13px">Mode invité : lecture seule. <a href="#login" data-act="logout">Connectez-vous</a> pour voter et acheter.</p>` : ''}
+    <div class="grid-shop">
+      ${list.map((p,i) => `
+      <article class="plate card">
+        <div class="card-top"><span>#${i+1} · ${p.cat}</span><span>stock ${p.stock}</span></div>
+        <h2 style="font-size:21px;line-height:1.2">${p.name}</h2>
+        <p class="muted" style="margin:0;font-size:13px;flex:1">${p.desc}</p>
+        <div class="price" id="price-${p.id}" aria-live="off">${priceBlock(p)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="like" data-act="like" data-id="${p.id}" aria-pressed="${p.liked}"
+            aria-label="${p.liked?'Retirer mon vote pour':'Voter pour'} ${p.name}, ${p.likes} votes">${HEART}${p.likes}</button>
+          <button type="button" class="btn ghost" data-act="inspect" data-id="${p.id}" aria-expanded="${p.open}" style="flex:1">Inspecter</button>
+          <button type="button" class="btn" data-act="add" data-id="${p.id}" ${cant?'disabled':''} aria-label="Ajouter ${p.name} au panier" style="flex:1">Au panier${S.cart[p.id]?` (${S.cart[p.id]})`:''}</button>
+        </div>
+        ${p.open ? `<div class="details"><span>Cours de base</span><span>${fr(p.base)} Cu</span><span>Précédent</span><span>${fr(p.prev)} Cu</span><span>Endpoint</span><span>GET /api/products/${p.id}</span></div>` : ''}
+      </article>`).join('')}
+    </div>
+  </section>`;
+  },
+
+  /* ---------- PANIER / PAIEMENT / FACTURE ---------- */
+  panier: () => {
+    const t = totals();
+    const idx = { cart:0, pay:1, invoice:2 }[S.payStep];
+    const steps = `<ol class="steps noprint" aria-label="Étapes du tunnel d'achat">${['Panier','Paiement','Facture'].map((l,i) =>
+      `<li class="${i===idx?'cur':i<idx?'done':''}" ${i===idx?'aria-current="step"':''}>${i+1}. ${l}</li>`).join('')}</ol>`;
+
+    if (S.payStep === 'invoice' && S.invoice) {
+      const inv = S.invoice;
+      return `<section aria-label="Facture">${steps}
+      <div class="noprint" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+        <button type="button" class="btn" data-act="print">Imprimer / enregistrer en PDF</button>
+        <a class="btn ghost" href="#vitrine" style="text-decoration:none;display:flex;align-items:center">Retour à la vitrine</a>
+      </div>
+      <article class="invoice">
+        <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px double #6e4220;padding-bottom:16px">
+          <div><div style="font:28px var(--f-titre)">CENDRES &amp; VAPEUR</div><div style="font-size:12px">Comptoir de la zone franche · secteur 7</div></div>
+          <div style="text-align:right;font-size:13px"><div style="font:20px var(--f-titre)">FACTURE ${inv.num}</div><div>Émise le ${inv.date}</div><div>Client : ${esc(inv.client)}</div></div>
+        </div>
+        <table class="tbl" style="margin-top:18px"><thead><tr><th scope="col">Article</th><th scope="col">Qté</th><th scope="col">Cours</th><th scope="col" style="text-align:right">Total</th></tr></thead>
+        <tbody>${inv.lines.map(l => `<tr><td>${l.name}</td><td>${l.qty}</td><td>${fr(l.price)}</td><td style="text-align:right">${fr(l.price*l.qty)} Cu</td></tr>`).join('')}</tbody></table>
+        <div class="sum" style="margin-left:auto;max-width:300px;margin-top:16px">
+          <span>Sous-total</span><span>${fr(inv.sub)} Cu</span>
+          <span>Remise ${inv.promo}</span><span>−${fr(inv.disc)} Cu</span>
+          <strong style="border-top:2px solid #2A1F15;padding-top:6px">Net à payer</strong><strong style="border-top:2px solid #2A1F15;padding-top:6px">${fr(inv.total)} Cu</strong>
+        </div>
+        <p style="margin:28px 0 0;font-size:12px;color:#5a4632">Réglé par jeton simulé. Généré par GET /api/orders/${inv.num}/invoice — la Guilde ne rembourse pas les cendres.</p>
+      </article></section>`;
+    }
+
+    if (S.payStep === 'pay') return `<section aria-labelledby="t-pay">${steps}
+      <div style="display:flex;justify-content:center">
+        <form class="plate col" data-form="pay" style="width:100%;max-width:560px;padding:32px;gap:16px" novalidate>
+          <h1 id="t-pay" style="font-size:32px">Module de paiement simulé</h1>
+          <p class="muted" style="margin:0;font-size:13px">Aucun écu réel n'est débité. Carte de test : 4242 4242 4242 4242.</p>
+          <div><label class="lbl" for="f-holder">Titulaire</label><input id="f-holder" class="fld" value="${esc(userName())}" readonly></div>
+          <div><label class="lbl" for="f-card">Numéro de jeton de paiement</label><input id="f-card" class="fld" inputmode="numeric" autocomplete="cc-number" data-model="card" value="${esc(S.card)}" placeholder="4242 4242 4242 4242"></div>
+          <div style="display:flex;gap:12px"><div style="flex:1"><label class="lbl" for="f-exp">Expiration</label><input id="f-exp" class="fld" placeholder="12/28" autocomplete="cc-exp"></div>
+            <div style="flex:1"><label class="lbl" for="f-cvc">Cryptogramme</label><input id="f-cvc" class="fld" placeholder="123" inputmode="numeric" autocomplete="cc-csc"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:18px;border-top:2px solid var(--trait-2);padding-top:12px"><span>À régler</span><strong style="color:var(--laiton-clair)">${fr(t.total)} Cu</strong></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" style="flex:1">Payer ${fr(t.total)} Cu</button><button class="btn ghost" type="button" data-act="backToCart">Retour</button></div>
+        </form>
+      </div></section>`;
+
+    const lines = Object.entries(S.cart);
+    return `<section aria-labelledby="t-cart">${steps}
+      <h1 id="t-cart" style="font-size:40px;margin-bottom:18px">Panier de troc</h1>
+      ${!lines.length ? `
+      <div class="plate col" style="padding:32px;align-items:center;text-align:center">
+        <p class="muted" style="margin:0">Votre caisse est vide. Même les rats ont plus de provisions.</p>
+        <a class="btn" href="#vitrine" style="text-decoration:none">Retour à la vitrine</a>
+      </div>` : `
+      <div class="row">
+        <div class="plate scroll" style="flex:999 1 560px;min-width:0;padding:8px 16px">
+          <table class="tbl"><caption class="sr">Articles du panier</caption>
+          <thead><tr><th scope="col">Article</th><th scope="col">Cours</th><th scope="col">Quantité</th><th scope="col">Total</th><th scope="col"><span class="sr">Retirer</span></th></tr></thead>
+          <tbody>${lines.map(([id,q]) => { const p = product(id); return `<tr>
+            <td>${p.name}</td><td>${fr(p.price)} Cu</td>
+            <td><div style="display:flex;align-items:center;gap:6px">
+              <button type="button" class="btn ghost sm" data-act="qty" data-id="${id}" data-d="-1" aria-label="Retirer une unité de ${p.name}">−</button>
+              <span style="min-width:24px;text-align:center">${q}</span>
+              <button type="button" class="btn ghost sm" data-act="qty" data-id="${id}" data-d="1" aria-label="Ajouter une unité de ${p.name}">+</button></div></td>
+            <td style="font-weight:600;color:var(--laiton-clair)">${fr(p.price*q)} Cu</td>
+            <td><button type="button" class="btn ghost sm" data-act="remove" data-id="${id}" aria-label="Retirer ${p.name} du panier">Retirer</button></td></tr>`; }).join('')}
+          </tbody></table>
+        </div>
+        <aside class="plate col" aria-label="Récapitulatif" style="flex:1 1 320px;padding:22px">
+          <h2 style="font-size:22px">Récapitulatif</h2>
+          <form data-form="promo" style="display:flex;gap:8px;align-items:flex-end">
+            <div style="flex:1"><label class="lbl" for="f-promo">Code de remise</label><input id="f-promo" class="fld" data-model="promo" value="${esc(S.promo)}" placeholder="VAPEUR10" style="text-transform:uppercase"></div>
+            <button class="btn ghost" type="submit">Appliquer</button>
+          </form>
+          <p class="muted" style="margin:-6px 0 0;font-size:12px">Essayez VAPEUR10, CUIVRE5 ou CONSEIL20.</p>
+          ${S.promoErr ? `<p class="err" role="alert">${S.promoErr}</p>` : ''}
+          <div class="sum">
+            <span class="muted">Sous-total</span><span>${fr(t.sub)} Cu</span>
+            ${S.promoApplied ? `<span style="color:var(--ok)">Remise ${S.promoApplied.label}</span><span style="color:var(--ok)">−${fr(t.disc)} Cu</span>` : ''}
+            <span class="tot">Total</span><span class="tot" style="font-size:22px;color:var(--laiton-clair)">${fr(t.total)} Cu</span>
+          </div>
+          <button type="button" class="btn" data-act="toPay">Valider la commande</button>
+        </aside>
+      </div>`}
+    </section>`;
+  },
+
+  /* ---------- PLANNING ---------- */
+  planning: () => {
+    const press = n => Math.min(3, (EVENTS[n]||[]).length);
+    let cells = '<div aria-hidden="true"></div>'.repeat(6); // février 2026 commence un dimanche
+    for (let n = 1; n <= 28; n++){
+      const ev = (EVENTS[n]||[]).map(k => EVT_KIND[k]);
+      const nNotes = S.notes.filter(x => x.day === n).length;
+      cells += `<button type="button" class="day p${press(n)}" data-act="day" data-day="${n}" aria-pressed="${S.day===n}"
+        aria-label="${n} février, ${ev.length||'aucun'} événement${ev.length>1?'s':''}, ${PRESSURE[press(n)].name.toLowerCase()}${nNotes?', '+nNotes+' note(s)':''}">
+        <span style="display:flex;justify-content:space-between;width:100%"><strong style="font-size:15px">${n}</strong>${n===10?'<span class="today">AUJ.</span>':''}</span>
+        ${ev.slice(0,2).map(e => `<span class="ev" style="border-color:${e.color}">${e.short}</span>`).join('')}
+        ${ev.length>2 ? `<span style="font-size:10px;color:var(--laiton-clair)">+${ev.length-2} autre</span>` : ''}
+        <span class="bars" aria-hidden="true">${ev.map(e => `<i style="background:${e.color}"></i>`).join('')}</span>
+      </button>`;
+    }
+    cells += '<div aria-hidden="true"></div>';
+    const dayEv = (EVENTS[S.day]||[]).map(k => EVT_KIND[k]);
+    const notes = S.notes.filter(x => x.day === S.day);
+    const pr = PRESSURE[press(S.day)];
+    return `
+  <section aria-labelledby="t-plan">
+    <div class="head">
+      <div><p class="kicker">Le chronomètre de la colonie</p><h1 id="t-plan" style="font-size:clamp(30px,4vw,40px)">Éphémérides — février 2026</h1></div>
+      <div class="legend" aria-label="Légende">
+        <span><i style="background:#1C1713;border:1px solid #5a4632"></i>Calme</span><span><i style="background:#3a2a1a"></i>Activité</span>
+        <span><i style="background:#5e3a1c"></i>Chargé</span><span><i style="background:#7a2a1c"></i>Haute pression</span>
+      </div>
+    </div>
+    <div class="row">
+      <div class="plate" style="flex:999 1 640px;min-width:0;padding:16px">
+        <div class="cal-h" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span><span>Sam</span><span>Dim</span></div>
+        <div class="cal" aria-label="Calendrier de février 2026">${cells}</div>
+      </div>
+      <aside class="plate col" aria-labelledby="t-day" style="flex:1 1 340px;padding:20px">
+        <h2 id="t-day" style="font-size:24px">${S.day} février 2026</h2>
+        <p style="margin:0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:${pr.color}">${pr.name}</p>
+        ${dayEv.length ? `<ul style="margin:0;padding:0;display:flex;flex-direction:column;gap:8px">${dayEv.map(e => `<li class="evt" style="border-color:${e.color}"><strong>${e.time}</strong> — ${e.label}</li>`).join('')}</ul>`
+                       : `<p class="muted" style="margin:0;font-size:13px">Aucun événement. Profitez du calme, il ne dure jamais.</p>`}
+        <h3 style="font-size:19px;margin-top:6px">Notes de quart</h3>
+        ${notes.map(n => `<div class="note"><div style="color:${n.shift==='matin'?'#F0C987':'#8FC1EE'}">Quart du ${n.shift} · ${esc(n.author)}</div>${esc(n.text)}</div>`).join('') || '<p class="muted" style="margin:0;font-size:13px">Aucune note pour ce jour.</p>'}
+        ${lvl() >= 1 ? `
+        <form data-form="note" class="col" style="gap:10px">
+          <fieldset style="border:0;padding:0;margin:0;display:flex;gap:8px"><legend class="lbl">Quart</legend>
+            <button type="button" class="btn ghost ${S.shift==='matin'?'on':''}" data-act="shift" data-s="matin" aria-pressed="${S.shift==='matin'}" style="flex:1">Matin · 06 h–14 h</button>
+            <button type="button" class="btn ghost ${S.shift==='soir'?'on':''}" data-act="shift" data-s="soir" aria-pressed="${S.shift==='soir'}" style="flex:1">Soir · 14 h–22 h</button>
+          </fieldset>
+          <label class="lbl" for="f-note" style="margin:0">Consigner une note</label>
+          <textarea id="f-note" class="fld" rows="3" placeholder="Pression chaudière B stable, filtre 3 à changer…"></textarea>
+          <button class="btn" type="submit">Enregistrer (POST /api/notes)</button>
+        </form>` : `<p class="muted" style="margin:0;font-size:13px">Les invités consultent le planning mais ne consignent pas de notes.</p>`}
+      </aside>
+    </div>
+  </section>`;
+  },
+
+  /* ---------- MONITEUR ---------- */
+  moniteur: () => `
+  <section aria-labelledby="t-mon">
+    <p class="kicker">Moniteur de toxicité · flux temps réel</p>
+    <h1 id="t-mon" style="font-size:clamp(30px,4vw,40px);margin-bottom:18px">Qualité de l'air de la colonie</h1>
+    <div class="row" style="align-items:stretch">
+      <div class="plate col" style="flex:1 1 300px;padding:24px">
+        <span class="lbl">Dioxyde de soufre</span>
+        <div id="monLive" class="col"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" data-act="spike">Simuler une éruption</button>
+          <button type="button" class="btn ghost" data-act="vent">Ventiler</button>
+        </div>
+      </div>
+      <div class="plate" style="flex:999 1 560px;min-width:0;padding:20px">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><span class="lbl" style="margin:0">60 dernières secondes</span><span class="muted" style="font-size:12px">WS /ws/air · random.gauss() côté Python</span></div>
+        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Courbe du taux de soufre" style="width:100%;height:240px;background:var(--suie-2);border-radius:4px">
+          <line x1="0" y1="50" x2="600" y2="50" stroke="#2f261e"/><line x1="0" y1="100" x2="600" y2="100" stroke="#2f261e"/><line x1="0" y1="150" x2="600" y2="150" stroke="#2f261e"/>
+          <line x1="0" y1="92.9" x2="600" y2="92.9" stroke="#FF5A4A" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <polyline id="chartLine" fill="none" stroke-width="3" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <div id="metrics" class="grid-4" style="margin-top:22px"></div>
+  </section>`,
+
+  /* ---------- TÉLÉGRAPHE ---------- */
+  telegraphe: () => `
+  <section aria-labelledby="t-chat">
+    <div class="head">
+      <div><p class="kicker">Réservé éditeurs et administrateurs</p><h1 id="t-chat" style="font-size:clamp(30px,4vw,40px)">Le télégraphe de l'ombre</h1></div>
+      <span style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ok)"><span class="dot" style="background:var(--ok)"></span>WebSocket connecté · ws://api/ws/telegraphe</span>
+    </div>
+    <div class="plate chat">
+      <div id="chatLog" role="log" aria-live="polite" aria-label="Messages">${chatHTML()}</div>
+      <form data-form="chat" style="display:flex;gap:10px;padding:14px;border-top:2px solid var(--trait)">
+        <label for="f-chat" class="sr">Message</label>
+        <input id="f-chat" class="fld" placeholder="Transmettre un message chiffré…" autocomplete="off">
+        <button class="btn" type="submit">Envoyer</button>
+      </form>
+    </div>
+  </section>`,
+
+  /* ---------- BUREAU DE POSTE ---------- */
+  poste: () => { const c = S.contact; return `
+  <section aria-labelledby="t-post">
+    <p class="kicker">Formulaire de contact · SendGrid / Mailtrap</p>
+    <h1 id="t-post" style="font-size:clamp(30px,4vw,40px);margin-bottom:18px">Bureau de poste</h1>
+    <div class="row">
+      <form class="plate col" data-form="contact" style="flex:1 1 420px;padding:24px" novalidate>
+        <div><label class="lbl" for="c-name">Nom</label><input id="c-name" class="fld" data-contact="name" value="${esc(c.name)}" autocomplete="name"></div>
+        <div><label class="lbl" for="c-mail">Adresse de retour</label><input id="c-mail" class="fld" type="email" data-contact="mail" value="${esc(c.mail)}" autocomplete="email"></div>
+        <div><label class="lbl" for="c-subj">Objet</label><select id="c-subj" class="fld" data-contact="subj">
+          ${['Ravitaillement','Réclamation sur une commande','Signalement de fuite','Candidature à la Guilde'].map(o => `<option ${c.subj===o?'selected':''}>${o}</option>`).join('')}</select></div>
+        <div><label class="lbl" for="c-msg">Missive</label><textarea id="c-msg" class="fld" rows="5" data-contact="msg">${esc(c.msg)}</textarea></div>
+        ${S.contactErr ? `<p class="err" role="alert">${S.contactErr}</p>` : ''}
+        <button class="btn" type="submit">Expédier la missive</button>
+      </form>
+      <div class="col" style="flex:1 1 420px;gap:10px">
+        <span class="lbl">Aperçu de l'e-mail formaté</span>
+        <div id="mailPreview" style="background:#F3EAD7;color:#2A1F15;border-radius:4px;padding:22px;font-size:13px;display:flex;flex-direction:column;gap:8px">${previewHTML()}</div>
+        ${S.sentId ? `<div role="status" style="padding:12px;border:2px solid var(--ok);border-radius:4px;font-size:13px;color:var(--ok)">202 Accepted — missive ${S.sentId} remise au relais SendGrid.</div>` : ''}
+      </div>
+    </div>
+  </section>`; },
+
+  /* ---------- JOURNAL ---------- */
+  journal: () => `
+  <section aria-labelledby="t-log">
+    <p class="kicker">Flux public · GET /api/logs</p>
+    <h1 id="t-log" style="font-size:clamp(30px,4vw,40px);margin-bottom:18px">Journal des survivants</h1>
+    <ol class="plate log" aria-live="polite">
+      ${S.logs.map(l => `<li><span class="muted" style="font-size:12px;min-width:48px">${l.t}</span>
+        <span class="dot" style="background:${{info:'#D4A75A',ok:'#8FCB7A',alert:'#FF6A5A'}[l.kind]}"></span>
+        <strong style="min-width:120px;color:var(--laiton-clair)">${esc(l.who)}</strong><span style="flex:1;min-width:200px">${esc(l.text)}</span></li>`).join('')}
+    </ol>
+  </section>`,
+
+  /* ---------- DASHBOARD ---------- */
+  dashboard: () => {
+    const admin = lvl() >= 3;
+    const revenue = S.orders.reduce((a,o) => a + o.total, 0);
+    const tabs = [['users','Utilisateurs'],['products','Produits'],['orders','Commandes']];
+    let panel = '';
+    if (S.dashTab === 'users') panel = `
+      <table class="tbl"><thead><tr><th scope="col">Citoyen</th><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">2FA</th><th scope="col">Dernier accès</th></tr></thead>
+      <tbody>${S.users.map(u => `<tr><td><strong>${u.name}</strong></td><td class="muted">${u.mail}</td>
+        <td><select class="fld" data-change="role" data-id="${u.id}" aria-label="Rôle de ${u.name}" ${admin?'':'disabled'} style="min-width:170px;padding:6px 10px">
+          ${Object.keys(ROLE_LABEL).map(r => `<option value="${r}" ${u.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select></td>
+        <td style="color:${u.fa?'#8FCB7A':'#F0A04B'}">${u.fa?'Activée':'Non configurée'}</td><td class="muted">${u.last}</td></tr>`).join('')}</tbody></table>
+      ${admin ? '' : '<p class="muted" style="font-size:13px">Seul un administrateur peut modifier les rôles (403 sinon).</p>'}`;
+    if (S.dashTab === 'products') panel = `
+      <table class="tbl"><thead><tr><th scope="col">Produit</th><th scope="col">Catégorie</th><th scope="col">Cours</th><th scope="col">Votes</th><th scope="col">Stock</th><th scope="col">Actions</th></tr></thead>
+      <tbody>${S.products.map(p => `<tr><td><strong>${p.name}</strong></td><td class="muted">${p.cat}</td><td>${fr(p.price)} Cu</td><td>${p.likes}</td><td>${p.stock}</td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn ghost sm" data-act="restock" data-id="${p.id}" aria-label="Réapprovisionner ${p.name} de 10 unités">+10 stock</button>
+          <button type="button" class="btn ghost sm" data-act="resetPrice" data-id="${p.id}" aria-label="Réinitialiser le cours de ${p.name}">Cours de base</button></div></td></tr>`).join('')}</tbody></table>`;
+    if (S.dashTab === 'orders') panel = `
+      <table class="tbl"><thead><tr><th scope="col">Commande</th><th scope="col">Date</th><th scope="col">Client</th><th scope="col">Articles</th><th scope="col">Total</th><th scope="col">Statut</th></tr></thead>
+      <tbody>${[...S.orders].reverse().map(o => `<tr><td><strong>${o.num}</strong></td><td>${o.date}</td><td>${esc(o.client)}</td><td>${o.items}</td>
+        <td style="color:var(--laiton-clair)">${fr(o.total)} Cu</td><td style="color:var(--ok)">${o.status}</td></tr>`).join('')}</tbody></table>`;
+    return `
+  <section aria-labelledby="t-dash">
+    <p class="kicker">Salle des machines · ${ROLE_LABEL[S.role]}</p>
+    <h1 id="t-dash" style="font-size:clamp(30px,4vw,40px);margin-bottom:18px">Dashboard d'administration</h1>
+    <div class="grid-4" style="margin-bottom:22px">
+      <div class="plate kpi"><span class="lbl">Citoyens</span><b>${S.users.length}</b><span class="muted" style="font-size:12px">${S.users.filter(u=>u.fa).length} avec 2FA active</span></div>
+      <div class="plate kpi"><span class="lbl">Commandes</span><b>${S.orders.length}</b><span class="muted" style="font-size:12px">depuis le début du cycle</span></div>
+      <div class="plate kpi"><span class="lbl">Recettes</span><b>${fr(revenue)}</b><span class="muted" style="font-size:12px">écus de cuivre</span></div>
+      <a class="plate kpi" href="#moniteur" style="text-decoration:none;color:inherit"><span class="lbl">Soufre</span><b id="kpiSo2">${Math.round(S.sulfur)}</b><span class="muted" style="font-size:12px">ppm · voir le moniteur</span></a>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Modules du dashboard">
+      ${tabs.map(([k,l]) => `<button type="button" class="tab" role="tab" aria-selected="${S.dashTab===k}" data-act="tab" data-tab="${k}">${l}</button>`).join('')}
+    </div>
+    <div class="plate scroll" role="tabpanel" style="padding:8px 16px">${panel}</div>
+  </section>`;
+  }
+};
+
+function chatHTML(){
+  return S.chat.map(m => `<div class="msg ${m.me?'me':''}"><small>${esc(m.who)} · ${m.role} · ${m.t}</small>${esc(m.text)}</div>`).join('')
+    + (S.typing ? '<div class="blink muted" style="font-size:12px">Le télégraphe crépite…</div>' : '');
+}
+function scrollChat(){ const l = $('#chatLog'); if (l) l.scrollTop = l.scrollHeight; }
+
+function previewHTML(){
+  const c = S.contact;
+  return `<div><strong>À :</strong> bureau-de-poste@zone-franche.org</div>
+    <div><strong>De :</strong> ${esc(c.name || '[votre nom]')} &lt;${esc(c.mail || 'adresse@exemple')}&gt;</div>
+    <div><strong>Objet :</strong> [Comptoir] ${esc(c.subj)}</div>
+    <hr style="border:0;border-top:1px dashed #8a5530;width:100%">
+    <div style="white-space:pre-line;min-height:80px">Bonjour,\n\n${esc(c.msg || '[votre missive apparaîtra ici]')}\n\n— ${esc(c.name || '[signature]')}\nEnvoyé depuis le Comptoir Cendres &amp; Vapeur</div>`;
+}
+
+/* Rerendu en gardant le focus clavier sur l'élément équivalent */
+function rerender(focusSel){
+  render();
+  if (focusSel){ const el = $(focusSel); if (el) el.focus(); }
+}
+
+/* =========================================================
+   6. ACTIONS (boutons) — délégation d'événements
+   ========================================================= */
+const ACTIONS = {
+  logout(){ if (S.role) log(userName(), 's’est déconnecté.'); S.role = null; S.pwd = ''; S.code = ''; S.pendingLogin = false; go('login'); },
+  guest(){ S.role = 'invite'; log('Visiteur anonyme', 'est entré en lecture seule.'); go('vitrine'); },
+
+  like(el){
+    if (lvl() < 1) return toast(401, 'Les invités ne votent pas. Connectez-vous.');
+    const p = product(el.dataset.id);
+    p.liked = !p.liked; p.likes += p.liked ? 1 : -1;
+    if (p.liked) log(userName(), `a voté pour « ${p.name} ».`);
+    rerender(`[data-act="like"][data-id="${p.id}"]`);
+  },
+  inspect(el){
+    const p = product(el.dataset.id);
+    p.open = !p.open;
+    if (p.open) bump(p.id, 0.01 + Math.random() * 0.03); // la consultation fait monter le cours
+    rerender(`[data-act="inspect"][data-id="${p.id}"]`);
+  },
+  add(el){
+    const p = product(el.dataset.id);
+    S.cart[p.id] = (S.cart[p.id] || 0) + 1;
+    bump(p.id, 0.04); // l'achat fait monter le cours
+    log(userName(), `a mis « ${p.name} » en caisse.`);
+    rerender(`[data-act="add"][data-id="${p.id}"]`);
+  },
+  qty(el){
+    const id = el.dataset.id, n = (S.cart[id] || 0) + Number(el.dataset.d);
+    if (n <= 0) delete S.cart[id]; else S.cart[id] = n;
+    rerender(`[data-act="qty"][data-id="${id}"][data-d="${el.dataset.d}"]`);
+  },
+  remove(el){ delete S.cart[el.dataset.id]; rerender('#t-cart'); },
+  toPay(){ S.payStep = 'pay'; rerender('#f-card'); },
+  backToCart(){ S.payStep = 'cart'; render(); },
+  print(){ window.print(); },
+
+  day(el){ S.day = Number(el.dataset.day); rerender(`[data-act="day"][data-day="${S.day}"]`); },
+  shift(el){
+    const draft = $('#f-note')?.value || '';
+    S.shift = el.dataset.s; render();
+    $('#f-note').value = draft;
+    $(`[data-act="shift"][data-s="${S.shift}"]`).focus();
+  },
+
+  spike(){ S.spikeN = 5; log(userName(), 'a déclenché une simulation d’éruption.', 'alert'); },
+  vent(){ S.spikeN = 0; S.sulfur = Math.min(S.sulfur, 40); tickAir(true); },
+
+  tab(el){ S.dashTab = el.dataset.tab; rerender(`[data-act="tab"][data-tab="${S.dashTab}"]`); },
+  restock(el){ const p = product(el.dataset.id); p.stock += 10; log(userName(), `a réapprovisionné « ${p.name} » (+10).`, 'ok'); rerender(`[data-act="restock"][data-id="${p.id}"]`); },
+  resetPrice(el){ const p = product(el.dataset.id); p.prev = p.price; p.price = p.base; rerender(`[data-act="resetPrice"][data-id="${p.id}"]`); }
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  if (el.tagName === 'A' && el.dataset.act !== 'logout') return;
+  if (el.tagName === 'A') e.preventDefault();
+  ACTIONS[el.dataset.act]?.(el);
+});
+
+/* =========================================================
+   7. FORMULAIRES
+   ========================================================= */
+const FORMS = {
+  login(){
+    if (!isMail(S.email))  { S.loginErr = '422 — adresse invalide.'; return rerender('#f-mail'); }
+    if (S.pwd.length < 4)  { S.loginErr = '401 — mot de passe trop court (4 caractères min. pour la démo).'; return rerender('#f-pwd'); }
+    S.loginErr = ''; S.code = ''; S.codeErr = ''; S.pendingLogin = true;
+    go('2fa');
+  },
+  otp(){
+    if (S.code !== OTP) { S.codeErr = '401 — code invalide ou expiré.'; return rerender('#f-code'); }
+    S.role = S.loginRole; S.codeErr = ''; S.pendingLogin = false;
+    log(userName(), 'a prouvé sa citoyenneté (2FA validée).', 'ok');
+    go('vitrine');
+  },
+  promo(){
+    const p = PROMOS[S.promo.trim().toUpperCase()];
+    if (!p) { S.promoErr = '404 — code de remise inconnu.'; S.promoApplied = null; }
+    else    { S.promoErr = ''; S.promoApplied = p; }
+    rerender('#f-promo');
+  },
+  pay(){
+    if (S.card.replace(/\D/g,'').length < 12) return toast(422, 'Numéro de jeton incomplet.');
+    const t = totals();
+    const num = 'FAC-2026-00' + (40 + S.orders.length);
+    const lines = Object.entries(S.cart).map(([id,q]) => ({ name:product(id).name, price:product(id).price, qty:q }));
+    withLoader(() => {
+      lines.forEach((l, i) => { const p = product(Object.keys(S.cart)[i]); p.stock = Math.max(0, p.stock - l.qty); });
+      S.invoice = { num, date:new Date().toLocaleDateString('fr-FR'), client:userName(), lines, sub:t.sub, disc:t.disc, total:t.total, promo:S.promoApplied ? S.promoApplied.label : '(aucune)' };
+      S.orders.push({ num, date:S.invoice.date, client:userName(), items:lines.reduce((a,l) => a+l.qty, 0), total:t.total, status:'Payée' });
+      S.cart = {}; S.promo = ''; S.promoApplied = null; S.card = ''; S.payStep = 'invoice';
+      log(userName(), `a réglé la commande ${num} (${fr(t.total)} Cu).`, 'ok');
+      render();
+    }, 900);
+  },
+  note(){
+    const txt = $('#f-note').value.trim();
+    if (!txt) return toast(422, 'Une note vide ne sert à personne.');
+    S.notes.push({ day:S.day, shift:S.shift, author:userName(), text:txt });
+    log(userName(), `a consigné une note du quart du ${S.shift} (${S.day} février).`);
+    rerender('#f-note');
+  },
+  chat(){
+    const input = $('#f-chat'), txt = input.value.trim();
+    if (!txt) return;
+    S.chat.push({ who:userName(), role:ROLE_LABEL[S.role], t:now(), text:txt, me:true });
+    S.typing = true; input.value = '';
+    $('#chatLog').innerHTML = chatHTML(); scrollChat();
+    const R = ['Bien reçu. Je transmets au secteur 4.', 'Noté. Les valves tiennent pour l’instant.', 'Le convoi a 20 minutes de retard, prévoyez large.', 'Confirmé. Fermez le canal après lecture.'];
+    setTimeout(() => {
+      S.typing = false;
+      S.chat.push({ who:'Lise Charbon', role:'Éditeur', t:now(), text:R[Math.floor(Math.random()*R.length)], me:false });
+      if (S.route === 'telegraphe') { $('#chatLog').innerHTML = chatHTML(); scrollChat(); }
+    }, 1400);
+  },
+  contact(){
+    const c = S.contact;
+    if (!c.name.trim() || !isMail(c.mail) || c.msg.trim().length < 10) {
+      S.contactErr = '422 — nom, adresse valide et missive de 10 caractères minimum requis.';
+      return rerender('#c-name');
+    }
+    S.contactErr = ''; S.sentId = 'msg_' + Math.random().toString(36).slice(2, 8);
+    log(c.name, `a expédié une missive : « ${c.subj} ».`);
+    rerender('#c-msg');
+  }
+};
+
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-form]');
+  if (!f) return;
+  e.preventDefault();
+  FORMS[f.dataset.form]?.();
+});
+
+// Saisie : met à jour l'état sans tout redessiner (le curseur reste en place)
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.model) {
+    let v = t.value;
+    if (t.dataset.model === 'code') { v = v.replace(/\D/g,'').slice(0,6); t.value = v; }
+    S[t.dataset.model] = v;
+  }
+  if (t.dataset.contact) { S.contact[t.dataset.contact] = t.value; $('#mailPreview').innerHTML = previewHTML(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.model) S[t.dataset.model] = t.value;
+  if (t.dataset.contact) { S.contact[t.dataset.contact] = t.value; $('#mailPreview').innerHTML = previewHTML(); }
+  if (t.dataset.change === 'role') {
+    const u = S.users.find(x => x.id === t.dataset.id);
+    u.role = t.value;
+    log(userName(), `a changé le rôle de ${u.name} en ${ROLE_LABEL[u.role]}.`);
+  }
+});
+
+/* =========================================================
+   8. TEMPS RÉEL (simule le WebSocket du moniteur et la bourse)
+   ========================================================= */
+function tickAir(noRandom){
+  if (!noRandom){
+    let s = S.sulfur + (45 - S.sulfur) * 0.08 + (Math.random() - 0.5) * 9;
+    if (S.spikeN > 0) { s += 11; S.spikeN--; }
+    S.sulfur = Math.max(4, Math.min(140, s));
+  }
+  S.hist = [...S.hist.slice(-47), S.sulfur];
+  const wasAlert = S.alert;
+  S.alert = S.sulfur > 75;
+  if (S.alert && !wasAlert) log('Moniteur', `ALERTE ROUGE : soufre à ${Math.round(S.sulfur)} ppm.`, 'alert');
+  if (!S.alert && wasAlert) log('Moniteur', 'Retour à la normale, air respirable.', 'ok');
+  updateAirUI();
+}
+
+function updateAirUI(){
+  const v = Math.round(S.sulfur), col = sulfurColor();
+  document.body.classList.toggle('alert', S.alert);         // passage en "Alerte Rouge" (DOM + CSS)
+  $('#alertBanner').classList.toggle('hidden', !S.alert);
+  $('#alertVal').textContent = v;
+  if ($('#so2Val')) { $('#so2Val').textContent = v; $('#so2Dot').style.background = col; }
+  if ($('#kpiSo2')) $('#kpiSo2').textContent = v;
+
+  if (S.route !== 'moniteur') return;
+  $('#monLive').innerHTML = `
+    <div style="display:flex;align-items:baseline;gap:8px"><span class="big" style="color:${col}">${v}</span><span class="muted">ppm</span></div>
+    <div class="meter" role="meter" aria-label="Niveau de soufre" aria-valuemin="0" aria-valuemax="140" aria-valuenow="${v}">
+      <i style="width:${Math.min(100, S.sulfur/140*100).toFixed(1)}%;background:${col}"></i><b></b></div>
+    <div class="muted" style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>seuil 75</span><span>140</span></div>
+    <p style="margin:0;font-weight:600;font-size:18px;color:${col}" aria-live="polite">${S.alert ? 'ALERTE ROUGE — confinement' : S.sulfur > 60 ? 'Vigilance — air chargé' : 'Nominal — air respirable'}</p>`;
+  const line = $('#chartLine');
+  line.setAttribute('points', S.hist.map((h,i) => `${(i*600/47).toFixed(1)},${(200 - h/140*200).toFixed(1)}`).join(' '));
+  line.setAttribute('stroke', col);
+  const co2 = 380 + S.sulfur * 3.1, pm = S.sulfur * 0.6;
+  $('#metrics').innerHTML = [
+    ['CO₂', Math.round(co2), 'ppm', co2 > 600 ? 'Ventilation conseillée' : 'Dans la norme', co2 > 600 ? '#F0A04B' : '#8FCB7A'],
+    ['Particules PM2.5', pm.toFixed(0), 'µg/m³', 'Masque recommandé au-delà de 50', pm > 50 ? '#F0A04B' : '#8FCB7A'],
+    ['Humidité', '64', '%', 'Condensation dans les tuyaux du secteur 4', '#C9B89A'],
+    ['Pression chaudière', '5,2', 'bars', 'Soupape tarée à 6 bars', '#8FCB7A']
+  ].map(([l,val,u,n,c]) => `<div class="plate" style="padding:16px"><span class="lbl">${l}</span>
+    <div style="font-size:26px;font-weight:600">${val} <span class="muted" style="font-size:13px;font-weight:400">${u}</span></div>
+    <div style="font-size:12px;color:${c}">${n}</div></div>`).join('');
+}
+
+function tickMarket(){ // l'offre fait redescendre les cours vers leur base
+  for (let k = 0; k < 2; k++){
+    const p = S.products[Math.floor(Math.random() * S.products.length)];
+    const np = Math.max(p.base * 0.6, p.price + (p.base - p.price) * 0.06 + (Math.random() - 0.55) * 0.03 * p.base);
+    p.prev = p.price; p.price = Math.round(np * 100) / 100;
+    const el = $('#price-' + p.id);
+    if (el) el.innerHTML = priceBlock(p); // mise à jour ciblée : pas de perte de focus
+  }
+}
+
+/* =========================================================
+   9. DÉMARRAGE
+   ========================================================= */
+window.addEventListener('hashchange', onHashChange);
+setInterval(tickAir, 1250);
+setInterval(tickMarket, 4000);
+// On démarre toujours sur la connexion (aucune session persistée dans cette maquette)
+history.replaceState(null, '', '#login');
+render();
+</script>
+</body>
+</html>

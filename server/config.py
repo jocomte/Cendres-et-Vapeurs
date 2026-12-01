@@ -44,8 +44,8 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 ADMIN_NAME = os.getenv("ADMIN_NAME", "Administrateur")
 
 # --- MySQL (facultatif : sans MYSQL_HOST, les comptes restent dans users.json) ---
-MYSQL_HOST = os.getenv("MYSQL_HOST", "").strip()
-MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
+MYSQL_HOST = os.getenv("MYSQL_HOST", "127.0.0.1").strip()
+MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3307"))
 MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "cendres_et_vapeurs")
 MYSQL_USER = os.getenv("MYSQL_USER", "cendres_app")
 MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "local-dev-app")

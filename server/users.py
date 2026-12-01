@@ -45,6 +45,11 @@ def _hash(password: str, salt: bytes) -> str:
     return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
 
 
+def _scrypt_hash(password: str) -> str:
+    salt = os.urandom(16)
+    return f"scrypt${salt.hex()}${_hash(password, salt)}"
+
+
 def find(email: str) -> dict | None:
     if not _mysql_enabled():
         return _load().get(email)
@@ -88,8 +93,7 @@ def create(name: str, email: str, password: str) -> dict:
             _save(users)
             return user
 
-    salt = os.urandom(16)
-    password_hash = f"scrypt${salt.hex()}${_hash(password, salt)}"
+    password_hash = _scrypt_hash(password)
     connection = _connect()
     try:
         cursor = connection.cursor()
@@ -111,6 +115,89 @@ def create(name: str, email: str, password: str) -> dict:
     finally:
         connection.close()
     return {"name": name, "email": email, "role": "user", "password_hash": password_hash}
+
+
+def migrate_json_users() -> int:
+    """Importe les comptes JSON dans MySQL sans écraser les comptes existants."""
+    if not _mysql_enabled() or not DB.exists():
+        return 0
+
+    records = _load()
+    if not records:
+        return 0
+
+    role_ids = {"invite": 1, "user": 2, "editor": 3, "admin": 4}
+    connection = _connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            for email, user in records.items():
+                role = user.get("role", "user")
+                if role not in role_ids:
+                    raise ValueError(f"Rôle JSON inconnu pour {email}: {role}")
+
+                password_hash = user.get("password_hash")
+                if not password_hash:
+                    salt = user.get("salt")
+                    digest = user.get("hash")
+                    if not salt or not digest:
+                        raise ValueError(f"Hash JSON manquant pour {email}")
+                    password_hash = f"scrypt${salt}${digest}"
+
+                cursor.execute(
+                    """
+                    INSERT INTO users (display_name, email, password_hash, role_id)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE email = VALUES(email)
+                    """,
+                    (
+                        user["name"].strip(),
+                        email.strip().lower(),
+                        password_hash,
+                        role_ids[role],
+                    ),
+                )
+            connection.commit()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
+    return len(records)
+
+
+def ensure_admin(email: str, name: str, password: str) -> None:
+    """Provisionne l'administrateur configuré dans MySQL, sans stockage en clair."""
+    email = email.strip().lower()
+    if not _mysql_enabled() or not email or not password:
+        return
+
+    existing = find(email)
+    password_hash = (
+        existing["password_hash"]
+        if existing and check_password(existing, password)
+        else _scrypt_hash(password)
+    )
+    connection = _connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                """
+                INSERT INTO users (display_name, email, password_hash, role_id, is_active)
+                VALUES (%s, %s, %s, 4, TRUE)
+                ON DUPLICATE KEY UPDATE
+                    display_name = VALUES(display_name),
+                    password_hash = VALUES(password_hash),
+                    role_id = 4,
+                    is_active = TRUE
+                """,
+                (name.strip() or email.split("@")[0], email, password_hash),
+            )
+            connection.commit()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
 
 
 def check_password(user: dict, password: str) -> bool:

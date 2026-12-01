@@ -23,7 +23,17 @@ import otp
 import users
 import hmac
 
-from config import ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, FRONT_ORIGIN, JWT_MINUTES, JWT_SECRET, MAIL_MODE, OTP_TTL
+from config import (
+    ADMIN_EMAIL,
+    ADMIN_NAME,
+    ADMIN_PASSWORD,
+    FRONT_ORIGIN,
+    JWT_MINUTES,
+    JWT_SECRET,
+    MAIL_MODE,
+    MYSQL_HOST,
+    OTP_TTL,
+)
 from mailer import MailError, send_otp
 
 app = FastAPI(title="Cendres & Vapeur — API", version="0.3.0")
@@ -110,6 +120,11 @@ def health():
 
 @app.on_event("startup")
 def announce_mode():
+    if MYSQL_HOST:
+        migrated = users.migrate_json_users()
+        if migrated:
+            print(f">>> {migrated} compte(s) JSON importé(s) dans MySQL.", flush=True)
+        users.ensure_admin(ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD)
     if MAIL_MODE == "console":
         print("\n>>> MODE TEST : SMTP non configure. Les codes 2FA s'afficheront ICI.", flush=True)
         print(">>> Pour de vrais e-mails : remplir server/.env (voir .env.example) puis relancer.\n", flush=True)
@@ -143,7 +158,7 @@ def register(body: RegisterIn):
 def login(body: LoginIn):
     email = body.email.lower()
     # 1) Compte administrateur (défini dans server/.env)
-    if is_admin(email, body.password):
+    if not MYSQL_HOST and is_admin(email, body.password):
         return send_code(email, "admin")
     # 2) Comptes citoyens (JSON ou MySQL), avec leur rôle défini en base
     user = users.find(email)

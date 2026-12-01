@@ -44,15 +44,17 @@ Le mot de passe SMTP reste sur le serveur : il n'est jamais visible dans le code
 docker compose up -d
 ```
 
-La base est disponible sur `127.0.0.1:3306` et phpMyAdmin sur
-http://localhost:8080. Le schéma et les données de démonstration sont chargés
+La base est disponible sur `127.0.0.1:3307` et phpMyAdmin sur
+http://localhost:8090. Le schéma et les données de démonstration sont chargés
 uniquement lors de la première création du volume MySQL. `schema.sql` contient
 des `DROP TABLE` : ne l'exécute pas manuellement sur une base contenant des données.
 Les comptes et mots de passe présents dans `seed.sql` sont réservés au développement.
 
 Dans `server/`, copie `.env.example` en `.env` (ou ajoute ses variables MySQL à ton
-fichier `.env` existant) pour que l'API utilise la base. Sans `MYSQL_HOST`, l'API
-conserve le mode local `server/users.json`.
+fichier `.env` existant). L'API utilise MySQL par défaut; définis explicitement
+`MYSQL_HOST=` pour revenir au mode local `server/users.json`. Au démarrage, les comptes
+JSON locaux sont importés sans écraser les comptes déjà présents; `ADMIN_EMAIL` et
+`ADMIN_PASSWORD`, s'ils sont configurés, sont provisionnés comme compte `admin` dans MySQL.
 
 ### 2. Configurer l'envoi des e-mails
 

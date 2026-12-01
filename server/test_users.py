@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -105,6 +106,53 @@ class UsersStorageTests(unittest.TestCase):
         self.assertIn("INSERT INTO users", cursor.query)
         self.assertTrue(connection.committed)
         self.assertTrue(connection.closed)
+
+    def test_migration_imports_existing_admin_accounts_without_plaintext_passwords(self):
+        users.MYSQL_HOST = "127.0.0.1"
+        salt = "a1" * 16
+        password = "StrongPass1"
+        digest = users._hash(password, bytes.fromhex(salt))
+        users.DB.write_text(
+            json.dumps(
+                {
+                    "admin@example.com": {
+                        "name": "Admin",
+                        "role": "admin",
+                        "salt": salt,
+                        "hash": digest,
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        cursor = FakeCursor()
+        connection = FakeConnection(cursor)
+
+        with patch.object(users.mysql.connector, "connect", return_value=connection):
+            migrated = users.migrate_json_users()
+
+        self.assertEqual(migrated, 1)
+        self.assertEqual(cursor.params[3], 4)
+        self.assertTrue(cursor.params[2].startswith("scrypt$"))
+        self.assertNotIn(password, cursor.params[2])
+        self.assertTrue(connection.committed)
+
+    def test_configured_admin_is_provisioned_with_admin_role_in_mysql(self):
+        users.MYSQL_HOST = "127.0.0.1"
+        find_connection = FakeConnection(FakeCursor(result=None))
+        upsert_cursor = FakeCursor()
+        write_connection = FakeConnection(upsert_cursor)
+
+        with patch.object(
+            users.mysql.connector,
+            "connect",
+            side_effect=[find_connection, write_connection],
+        ):
+            users.ensure_admin("admin@example.com", "Admin", "StrongPass1")
+
+        self.assertIn("role_id = 4", upsert_cursor.query)
+        self.assertTrue(users.check_password({"password_hash": upsert_cursor.params[2]}, "StrongPass1"))
+        self.assertTrue(write_connection.committed)
 
     def test_mysql_duplicate_email_is_reported_as_existing_account(self):
         users.MYSQL_HOST = "127.0.0.1"

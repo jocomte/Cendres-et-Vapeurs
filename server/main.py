@@ -125,8 +125,11 @@ def register(body: RegisterIn):
     problem = password_problem(body.password)
     if problem:
         raise HTTPException(status_code=422, detail=problem)
+    name = body.name.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=422, detail=MESSAGES["name"])
     try:
-        user = users.create(body.name.strip(), email, body.password)
+        user = users.create(name, email, body.password)
     except ValueError:
         raise HTTPException(status_code=409, detail="un citoyen est déjà inscrit avec cette adresse.") from None
     try:
@@ -142,12 +145,12 @@ def login(body: LoginIn):
     # 1) Compte administrateur (défini dans server/.env)
     if is_admin(email, body.password):
         return send_code(email, "admin")
-    # 2) Comptes citoyens créés par l'inscription → toujours « user »
+    # 2) Comptes citoyens (JSON ou MySQL), avec leur rôle défini en base
     user = users.find(email)
     # Même message dans les deux cas : on ne révèle pas si l'adresse existe
     if not user or not users.check_password(user, body.password):
         raise HTTPException(status_code=401, detail="adresse ou mot de passe incorrect.")
-    return send_code(email, "user")
+    return send_code(email, user["role"])
 
 
 @app.post("/api/auth/resend", status_code=202)
@@ -169,7 +172,11 @@ def verify(body: VerifyIn):
         raise HTTPException(status_code=401, detail="code invalide ou expiré.")
 
     user = users.find(email) or {}
-    name = ADMIN_NAME if challenge.role == "admin" else user.get("name", email.split("@")[0])
+    name = (
+        ADMIN_NAME
+        if challenge.role == "admin" and email == ADMIN_EMAIL
+        else user.get("name", email.split("@")[0])
+    )
     now = int(time.time())
     token = jwt.encode(
         {"sub": email, "name": name, "role": challenge.role, "iat": now, "exp": now + JWT_MINUTES * 60},

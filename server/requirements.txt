@@ -3,3 +3,5 @@ uvicorn[standard]>=0.30
 pydantic[email]>=2.7
 PyJWT>=2.8
 python-dotenv>=1.0
+mysql-connector-python>=9.0
+bcrypt>=4.2

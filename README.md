@@ -35,9 +35,26 @@ Le dossier `server/` contient une petite API **FastAPI** qui gère l'inscription
 la vérification du mot de passe et l'envoi du code 2FA par SMTP (issue #9).
 Le mot de passe SMTP reste sur le serveur : il n'est jamais visible dans le code React.
 
-### 1. Configurer l'envoi des e-mails
+### 1. Démarrer MySQL
 
-Dans `server/`, copier `.env.example` en `.env` puis choisir :
+À la racine, configure les variables `MYSQL_*` de `.env.example` dans ton `.env`
+(ne remplace pas les variables Vite déjà présentes), puis démarre la base :
+
+```bash
+docker compose up -d
+```
+
+La base est disponible sur `127.0.0.1:3306` et phpMyAdmin sur
+http://localhost:8080. Le schéma et les données de démonstration sont chargés
+uniquement lors de la première création du volume MySQL. `schema.sql` contient
+des `DROP TABLE` : ne l'exécute pas manuellement sur une base contenant des données.
+Les comptes et mots de passe présents dans `seed.sql` sont réservés au développement.
+
+Dans `server/`, copie `.env.example` en `.env` (ou ajoute ses variables MySQL à ton
+fichier `.env` existant) pour que l'API utilise la base. Sans `MYSQL_HOST`, l'API
+conserve le mode local `server/users.json`.
+
+### 2. Configurer l'envoi des e-mails
 
 - **Gmail** (les e-mails arrivent vraiment dans la boîte) : activer la validation
   en deux étapes du compte Google, créer un *mot de passe d'application* sur
@@ -46,9 +63,10 @@ Dans `server/`, copier `.env.example` en `.env` puis choisir :
 - **Mailtrap Sandbox** (outil cité dans le PDF) : les e-mails sont capturés dans
   la boîte de test Mailtrap, ils n'arrivent pas chez le destinataire.
 
-Mettre votre adresse dans `ADMIN_EMAILS` pour devenir administrateur en vous inscrivant.
+Mettre `ADMIN_EMAIL`, `ADMIN_PASSWORD` et `ADMIN_NAME` dans `server/.env` pour
+configurer le compte administrateur.
 
-### 2. Lancer le serveur (deuxième terminal)
+### 3. Lancer le serveur (deuxième terminal)
 
 ```bash
 cd server
@@ -60,7 +78,7 @@ uvicorn main:app --reload --port 8000
 
 Doc interactive des endpoints : http://localhost:8000/docs
 
-### 3. Côté front
+### 4. Côté front
 
 `.env` à la racine : `VITE_USE_MOCK_AUTH=false` (vraie connexion), le reste du site
 peut rester simulé (`VITE_USE_MOCK=true`). Relancer `npm run dev` après modification du `.env`.
@@ -72,13 +90,14 @@ peut rester simulé (`VITE_USE_MOCK=true`). Relancer `npm run dev` après modifi
 | `POST /api/auth/resend` | renvoie un code (1 envoi max toutes les 30 s) |
 | `POST /api/auth/verify-2fa` | vérifie le code → `{ token, role, name }` (JWT valable 2 h) |
 
+Les nouveaux comptes MySQL sont stockés avec un hash scrypt salé; les comptes de
+démonstration seedés utilisent bcrypt. En mode JSON, les comptes restent dans
+`server/users.json`.
+
 Sécurité : code à 6 chiffres tiré au hasard (module `secrets`), stocké haché, expiré
 après 5 min, 5 essais maximum ; le rôle n'est accordé qu'après le code 2FA ; jeton
 expiré → session effacée ; message d'erreur identique si l'adresse n'existe pas
 (on ne révèle pas quels comptes existent).
-
-⚠ Les comptes sont stockés dans `server/users.json` pour la démo. Ils sont à
-remplacer par la table PostgreSQL du back de l'équipe (fichier `server/users.py`).
 
 ## Mode simulé / mode API
 

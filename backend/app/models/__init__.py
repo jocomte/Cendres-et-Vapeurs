@@ -1,7 +1,11 @@
-# Importer tous les modèles ici : Alembic en a besoin pour générer les migrations.
-from app.models.user import AccessLog, OtpCode, User
-from app.models.shop import Order, OrderItem, Product, ProductVote, PromoCode
-from app.models.colony import ActivityLog, CalendarEvent, ChatMessage, ContactMessage, ShiftNote
+# Tous les modèles, alignés sur database/mysql/schema.sql (le schéma de référence de l'équipe).
+from app.models.user import AccessLog, RoleRecord, TwoFactorSession, User
+from app.models.shop import (BarterTransaction, Discount, Order, OrderItem, PriceHistory, Product,
+                             ProductLike)
+from app.models.colony import ColonyEvent, ShadowTelegraphMessage, ShiftNote, SurvivorJournalLog
 
-__all__ = ["AccessLog", "OtpCode", "User", "Order", "OrderItem", "Product", "ProductVote", "PromoCode",
-           "ActivityLog", "CalendarEvent", "ChatMessage", "ContactMessage", "ShiftNote"]
+__all__ = [
+    "AccessLog", "RoleRecord", "TwoFactorSession", "User",
+    "BarterTransaction", "Discount", "Order", "OrderItem", "PriceHistory", "Product", "ProductLike",
+    "ColonyEvent", "ShadowTelegraphMessage", "ShiftNote", "SurvivorJournalLog",
+]

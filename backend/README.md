@@ -1,26 +1,65 @@
 # Cendres & Vapeur — API
 
+API FastAPI branchée sur la base **MySQL** de l'équipe (`database/mysql/schema.sql`) et
+compatible avec le **front React** : mêmes routes d'authentification que le serveur
+`server/` de la branche `mamad`, donc `src/services/authService.js` fonctionne sans modification.
+
 ## Démarrage
 ```bash
+# 1. Base MySQL (à la racine du projet) : schéma + données de démo chargés au 1er lancement
+docker compose up -d          # MySQL sur 127.0.0.1:3307, phpMyAdmin sur http://localhost:8090
+
+# 2. API (dans backend/)
 python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
-alembic upgrade head
-python -m app.db.seed
-uvicorn app.main:app --reload
+cp .env.example .env          # Windows : copy .env.example .env
+uvicorn app.main:app --reload --port 8000
 ```
-- Swagger : http://localhost:8000/docs — Santé : http://localhost:8000/health
+- Swagger : http://localhost:8000/docs — Santé : http://localhost:8000/health (ou `/api/health`)
+- Front React : `VITE_USE_MOCK_AUTH=false` dans son `.env` ; le proxy Vite envoie `/api` vers le port 8000.
+
+Sans `SMTP_USER` dans `.env`, aucun e-mail n'est envoyé : **le code 2FA s'affiche dans le terminal
+d'uvicorn** (mode `console`). Pour de vrais e-mails Gmail : mot de passe d'application dans `SMTP_PASSWORD`.
+
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` (facultatifs) : ce compte est créé ou promu administrateur au démarrage.
+
+## Schéma et migrations
+Le schéma de référence est `database/mysql/schema.sql` (tables, contraintes, triggers, procédure
+`enforce_min_role`). Les modèles SQLAlchemy de `app/models/` en sont le miroir exact.
+Alembic part d'une révision « baseline » vide :
+```bash
+alembic stamp head                                  # une fois, sur une base créée par docker
+alembic revision --autogenerate -m "description"    # pour les évolutions suivantes
+```
+
+## Authentification (contrat partagé avec le front)
+| Endpoint | Corps | Réponse |
+|---|---|---|
+| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — 409 adresse déjà prise, 422 mot de passe faible |
+| `POST /api/auth/login` | `{email, password}` | 202 `{sent, expires_in, mode}` — 401 identique que l'adresse existe ou non |
+| `POST /api/auth/resend` | `{email}` | 202 — 404 aucune connexion en cours, 429 moins de 30 s depuis le dernier envoi |
+| `POST /api/auth/verify-2fa` | `{email, code}` | 200 `{token, role, name}` — 401 code faux/expiré, 429 après 5 essais |
+| `GET /api/auth/me` | jeton `Bearer` | profil du citoyen connecté |
+
+- Mots de passe : 8 caractères min., une lettre et un chiffre. Nouveaux comptes hachés en
+  `scrypt$sel$empreinte` (même format que `server/users.py`) ; les comptes du seed (bcrypt) sont acceptés.
+- Codes 2FA : 6 chiffres tirés avec `secrets`, stockés **hachés** (HMAC-SHA256) dans `two_factor_sessions`,
+  valables 5 min, 5 essais, un seul code valable à la fois, consommé à l'usage.
+- Jeton JWT (HS256, 2 h) : `sub` = id utilisateur. Le rôle et le nom qu'il contient sont informatifs :
+  **le rôle est relu en base à chaque requête**.
 
 ## Tests
 ```bash
 pytest
 ```
+Les tests utilisent une base SQLite en mémoire et capturent les e-mails : ni MySQL ni SMTP requis.
 
 ## Format d'erreur (toutes les routes)
-`{"status": 404, "detail": "Ressource introuvable."}`
+`{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle
+quelle par le front (`src/services/api.js`).
 
 ## Contrôle d'accès (RBAC)
-Quatre niveaux : Invité 0 < Utilisateur 1 < Éditeur 2 < Administrateur 3.
+Quatre niveaux, ceux de la table `roles` : Invité 0 < Utilisateur 1 < Éditeur 2 < Administrateur 3.
 Chaque route déclare son rôle minimal :
 
 ```python
@@ -32,13 +71,16 @@ def create_product(data: ProductIn, user = Depends(require_role(Role.EDITOR))):
     ...
 ```
 - Pas de jeton sur une route protégée : **401**. Jeton valide mais rôle insuffisant : **403**.
-- Le jeton ne contient que l'identité ; le rôle est relu en base à chaque requête
-  (un compte rétrogradé ou désactivé perd ses droits immédiatement).
+- Un compte rétrogradé ou désactivé perd ses droits immédiatement.
 
 ### Qui peut quoi
 | Rôle minimal | Actions |
 |---|---|
-| Invité (aucun jeton) | consulter produits, planning, journal, moniteur ; envoyer le formulaire de contact |
-| Utilisateur | voter, valider un code promo, commander, voir ses factures, notes de quart |
+| Invité | consulter produits, planning, journal, moniteur ; envoyer le formulaire de contact |
+| Utilisateur | aimer un produit, valider un code promo, commander, voir ses factures, notes de quart |
 | Éditeur | créer/modifier/supprimer des produits, télégraphe de l'ombre |
 | Administrateur | gérer les utilisateurs, toutes les commandes, modérer le chat |
+
+## Reste à faire (attendu par le front, voir README de la branche `mamad`)
+`/api/products`, `/api/promos/validate`, `/api/orders`, `/api/events`, `/api/notes`, `/api/users`,
+`/api/contact`, `/api/logs`, WebSockets `/ws/air` et `/ws/telegraphe`.

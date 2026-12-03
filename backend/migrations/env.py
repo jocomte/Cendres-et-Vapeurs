@@ -6,7 +6,8 @@ from app.db.session import Base
 import app.models  # noqa: F401  (importe tous les modèles pour l'autogénération)
 
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# « %% » : configparser interprète « % » (présent dans un mot de passe encodé dans l'URL)
+config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 

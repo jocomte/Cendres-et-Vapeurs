@@ -8,11 +8,13 @@ from app.core.config import get_settings
 BEARER = {"WWW-Authenticate": "Bearer"}
 
 
-def create_access_token(user_id: int, minutes: int | None = None) -> str:
-    """Jeton d'accès. Il ne contient QUE l'identité : le rôle est relu en base à chaque requête."""
+def create_access_token(user_id: int, minutes: int | None = None, extra: dict | None = None) -> str:
+    """Jeton d'accès. `sub` = id utilisateur ; le rôle est TOUJOURS relu en base à chaque requête.
+    `extra` (nom, rôle) n'est qu'informatif, pour l'affichage côté front."""
     s = get_settings()
     now = datetime.now(timezone.utc)
     payload = {
+        **(extra or {}),
         "sub": str(user_id),
         "type": "access",
         "iat": now,

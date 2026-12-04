@@ -1,37 +1,67 @@
-/* Calendrier mensuel. La couleur de fond d'un jour dépend de sa « pression »
-   (nombre d'événements) → jours chargés repérables d'un coup d'œil. */
-import { EVT_KIND, MONTH, PRESSURE, TODAY, pressureOf } from '../../data/planning';
+/* Calendrier mensuel ou hebdomadaire. La couleur de fond d'un jour dépend de
+   sa « pression » (nombre d'événements) → jours chargés repérables d'un coup d'œil. */
+import { EVT_KIND, PRESSURE, SHIFTS, WEEKDAYS, dayLabel, fromISO, monthKey, pressureLevel, todayISO } from '../../data/planning';
 
-const WEEK = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-
-export default function Calendar({ events, notes, selected, onSelect }) {
-  const days = Array.from({ length: MONTH.days }, (_, i) => i + 1);
+export default function Calendar({ view, cells, month, eventsByDate, notesByDate, selected, onSelect, loading }) {
+  const today = todayISO();
 
   return (
-    <div className="plate calendar">
+    <div className={`plate calendar ${view}`} aria-busy={loading}>
       <div className="cal-h" aria-hidden="true">
-        {WEEK.map(d => <span key={d}>{d}</span>)}
+        {WEEKDAYS.map(d => <span key={d}>{d}</span>)}
       </div>
-      <div className="cal" aria-label={`Calendrier de ${MONTH.label}`}>
-        {Array.from({ length: MONTH.offset }, (_, i) => <div key={`e${i}`} aria-hidden="true" />)}
+      <div className="cal">
+        {cells.map((date, i) => {
+          if (!date) return <div key={`vide${i}`} aria-hidden="true" />;
 
-        {days.map(n => {
-          const ev = (events[n] || []).map(k => EVT_KIND[k]);
-          const nNotes = notes.filter(x => x.day === n).length;
-          const level = pressureOf(events, n);
-          const label = `${n} février, ${ev.length || 'aucun'} événement${ev.length > 1 ? 's' : ''}, ${PRESSURE[level].name.toLowerCase()}${nNotes ? `, ${nNotes} note(s)` : ''}`;
+          const events = eventsByDate[date] || [];
+          const notes = notesByDate[date] || [];
+          const level = pressureLevel(events.length);
+          const outside = monthKey(date) !== month; // semaine à cheval sur deux mois
+          const shifts = Object.keys(SHIFTS).filter(s => notes.some(n => n.shift === s));
+          const label = `${dayLabel(date)}, ${events.length || 'aucun'} événement${events.length > 1 ? 's' : ''}, ${PRESSURE[level].name.toLowerCase()}${notes.length ? `, ${notes.length} note${notes.length > 1 ? 's' : ''} de quart` : ''}`;
+          const shown = view === 'week' ? events : events.slice(0, 2);
 
           return (
-            <button key={n} type="button" className={`day p${level}`} aria-pressed={selected === n} aria-label={label} onClick={() => onSelect(n)}>
+            <button
+              key={date}
+              type="button"
+              className={`day p${level} ${outside ? 'outside' : ''}`}
+              aria-pressed={selected === date}
+              aria-label={label}
+              onClick={() => onSelect(date)}
+            >
               <span className="day-top">
-                <strong>{n}</strong>
-                {n === TODAY && <span className="today">AUJ.</span>}
+                <strong>{fromISO(date).getDate()}</strong>
+                {date === today && <span className="today">AUJ.</span>}
+                {events.length > 0 && <span className="count" title={PRESSURE[level].name}>{events.length}</span>}
               </span>
-              {ev.slice(0, 2).map((e, i) => <span key={i} className="ev" style={{ borderColor: e.color }}>{e.short}</span>)}
-              {ev.length > 2 && <span className="more">+{ev.length - 2} autre</span>}
+
+              {shown.map(e => (
+                <span key={e.id} className="ev" style={{ borderColor: EVT_KIND[e.type]?.color }}>
+                  {view === 'week' && <b>{e.time} </b>}
+                  {view === 'week' ? e.title : EVT_KIND[e.type]?.short}
+                </span>
+              ))}
+              {events.length > shown.length && <span className="more">+{events.length - shown.length} autre{events.length - shown.length > 1 ? 's' : ''}</span>}
+
+              {view === 'week' && (
+                <span className="week-notes">
+                  {Object.entries(SHIFTS).map(([key, s]) => {
+                    const n = notes.filter(x => x.shift === key).length;
+                    return <span key={key} style={{ color: n ? s.color : undefined }} className={n ? '' : 'muted'}>{s.short} : {n || '—'}</span>;
+                  })}
+                </span>
+              )}
+
               <span className="bars" aria-hidden="true">
-                {ev.map((e, i) => <i key={i} style={{ background: e.color }} />)}
+                {events.map(e => <i key={e.id} style={{ background: EVT_KIND[e.type]?.color }} />)}
               </span>
+              {view === 'month' && shifts.length > 0 && (
+                <span className="note-dots" aria-hidden="true">
+                  {shifts.map(s => <i key={s} style={{ background: SHIFTS[s].color }} title={`Note du quart du ${s}`} />)}
+                </span>
+              )}
             </button>
           );
         })}

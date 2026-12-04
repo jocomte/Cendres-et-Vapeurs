@@ -9,10 +9,19 @@ export const DEMO_ORDERS = [
   { num: 'FAC-2026-0041', date: '09/02/2026', client: 'Lise Charbon', items: 1, total: 48, status: 'Payée' }
 ];
 
+/* Notes de quart et éphémérides du mode simulé (mêmes données que database/mysql/seed.sql) */
 export const DEMO_NOTES = [
-  { id: 'n1', day: 12, shift: 'matin', author: 'Gaspard Soupape', text: 'Chaudière B relancée à 5,2 bars. Rien à signaler côté valves.' },
-  { id: 'n2', day: 12, shift: 'soir', author: 'Lise Charbon', text: 'Exercice d’alerte : 4 min pour rejoindre les abris. Trop lent, on refait jeudi.' }
+  { id: 'n1', date: '2026-02-12', shift: 'matin', author: 'Gaspard Soupape', content: 'Chaudière B relancée à 5,2 bars. Rien à signaler côté valves.' },
+  { id: 'n2', date: '2026-02-12', shift: 'soir', author: 'Lise Charbon', content: 'Exercice d’alerte : 4 min pour rejoindre les abris. Trop lent, on refait jeudi.' }
 ];
+
+const DEMO_EVENT_DAYS = {
+  ravitaillement: [2, 9, 16, 23, 26], maintenance: [3, 12, 17, 19, 24, 26], couvre_feu: [6, 7, 13, 14, 20, 21, 27, 28],
+  conseil: [12, 26], alerte: [12, 19, 26], filtres: [9, 19, 23]
+};
+export const DEMO_EVENTS = Object.entries(DEMO_EVENT_DAYS).flatMap(([type, days]) =>
+  days.map(d => ({ id: `e_${type}_${d}`, type, date: `2026-02-${String(d).padStart(2, '0')}` }))
+);
 
 export const DEMO_CHAT = [
   { id: 'c1', who: 'Gaspard Soupape', role: 'Admin', t: '08:14', text: 'Chaudière B relancée. Pression stable.', me: false },

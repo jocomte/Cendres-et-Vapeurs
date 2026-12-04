@@ -58,3 +58,57 @@
 .evt { animation: pop .3s ease-out both; box-shadow: inset 0 1px 0 #ffffff08; }
 .note { animation: pop .3s ease-out both; background: #0e0b0966; }
 .day-title { color: var(--laiton-clair); }
+
+/* ---------- Outils : vue Mois / Semaine + navigation ---------- */
+.plan-tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.seg { display: flex; gap: 4px; }
+
+/* ---------- Synoptique : charge du mois ---------- */
+.load-strip { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; margin-bottom: 18px; align-items: stretch; }
+.load-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 92px; padding: 8px 12px; border-radius: 4px; border: 1px solid var(--trait); }
+.load-cell strong { font-size: 24px; line-height: 1; }
+.load-cell span { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--texte-2); margin-top: 4px; }
+.load-cell.p0 { background: #1C1713; }
+.load-cell.p1 { background: #3a2a1a; }
+.load-cell.p2 { background: #5e3a1c; }
+.load-cell.p3 { background: #7a2a1c; border-color: #c8503a; }
+.load-hot { flex: 1 1 260px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-left: 6px; }
+.load-hot .lbl { width: 100%; }
+.chip.hot { cursor: pointer; border-color: #c8503a; color: #FF8A7A; }
+.chip.hot:hover { background: #7a2a1c; }
+
+/* ---------- Cases : compteur, notes, jours hors du mois ---------- */
+.count { margin-left: auto; margin-right: 0; font-size: 10px; min-width: 18px; text-align: center; padding: 1px 5px; border-radius: 9px; background: #00000066; }
+.today + .count { margin-left: 4px; }
+.day-top { align-items: center; gap: 4px; }
+.day-top strong { margin-right: auto; }
+.note-dots { display: flex; gap: 3px; }
+.note-dots i { width: 6px; height: 6px; border-radius: 50%; }
+.day.outside { opacity: .5; }
+.calendar[aria-busy=true] .cal { opacity: .6; transition: opacity .2s; }
+
+/* Vue semaine : 7 grandes colonnes avec tous les événements et les quarts */
+.calendar.week .day { min-height: 240px; }
+.calendar.week .ev { white-space: normal; font-size: 11px; }
+.week-notes { display: flex; flex-direction: column; gap: 2px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; margin-top: 6px; }
+
+/* ---------- Panneau du jour ---------- */
+.evt { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.evt-actions { display: inline-flex; gap: 10px; margin-left: auto; }
+.note .evt-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.link { background: none; border: 0; padding: 0; cursor: pointer; font: 11px var(--f-texte); letter-spacing: .08em; text-transform: uppercase; color: var(--laiton-clair); text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--texte); }
+.link.danger { color: #FF8A7A; }
+.event-form { gap: 8px; padding: 12px; border: 1px dashed var(--trait-2); border-radius: 3px; }
+.row.tight { gap: 8px; align-items: flex-end; }
+.grow2 { flex: 2; }
+.shift-block { display: flex; flex-direction: column; gap: 8px; padding-left: 10px; border-left: 3px solid; }
+.shift-title { margin: 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+
+@media (max-width: 640px) {
+  .calendar.week .cal { grid-template-columns: 1fr; }
+  .calendar.week .cal-h { display: none; }
+  .calendar.week .day { min-height: 0; }
+  .calendar.week .ev { display: block; }
+  .load-cell { min-width: 70px; }
+}

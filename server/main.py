@@ -6,6 +6,8 @@ Parcours :
   POST /api/auth/resend       → renvoie un code (1 envoi max toutes les 30 s)
   POST /api/auth/verify-2fa   → vérifie le code et renvoie { token, role, name }
 
+Planning (planning.py) : CRUD de /api/events et /api/notes
+
 Lancement :  uvicorn main:app --reload --port 8000
 Doc interactive (Swagger) : http://localhost:8000/docs
 """
@@ -20,6 +22,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 
 import otp
+import planning
 import users
 import hmac
 
@@ -47,11 +50,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Planning : éphémérides et notes de quart (voir planning.py)
+app.include_router(planning.router)
+
 MESSAGES = {
     "email": "adresse invalide.",
     "password": "mot de passe requis.",
     "name": "nom requis (2 à 40 caractères).",
     "code": "code à 6 chiffres attendu.",
+    # Planning
+    "month": "mois attendu au format AAAA-MM.",
+    "type": "type d'événement inconnu.",
+    "date": "date attendue au format AAAA-MM-JJ.",
+    "time": "heure attendue au format HH:MM.",
+    "title": "titre trop long (255 caractères maximum).",
+    "shift": "quart attendu : « matin » ou « soir ».",
+    "content": "note vide ou trop longue (2000 caractères maximum).",
 }
 
 

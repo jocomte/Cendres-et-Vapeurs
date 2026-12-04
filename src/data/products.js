@@ -12,7 +12,7 @@ export const PRODUCTS = [
 
 /* Codes de remise de démo (simule POST /api/promos/validate) */
 export const PROMOS = {
-  VAPEUR10: { type: 'pct', v: 10, label: 'VAPEUR10 (−10 %)' },
-  CUIVRE5: { type: 'abs', v: 5, label: 'CUIVRE5 (−5 Cu)' },
-  CONSEIL20: { type: 'pct', v: 20, label: 'CONSEIL20 (−20 %)' }
+  VAPEUR10: { code: 'VAPEUR10', type: 'pct', v: 10, label: 'VAPEUR10 (−10 %)' },
+  CUIVRE5: { code: 'CUIVRE5', type: 'abs', v: 5, label: 'CUIVRE5 (−5 Cu)' },
+  CONSEIL20: { code: 'CONSEIL20', type: 'pct', v: 20, label: 'CONSEIL20 (−20 %)' }
 };

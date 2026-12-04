@@ -69,6 +69,7 @@ export default function Login() {
         <div>
           <label className="lbl" htmlFor="f-pwd">Mot de passe</label>
           <input id="f-pwd" ref={pwdRef} className="fld" type="password" autoComplete="current-password" placeholder="••••••••" value={pwd} onChange={e => setPwd(e.target.value)} />
+          <Link className="forgot" to="/mot-de-passe-oublie">Mot de passe oublié ? Se connecter avec un code</Link>
         </div>
         {/* Mode démo : on choisit son rôle. Mode réel : le rôle vient du compte côté serveur. */}
         {USE_MOCK_AUTH && (

@@ -50,7 +50,7 @@ export function Footer() {
         <span>
           Dernier signal : <span className="last-log">{last ? `${last.t} — ${last.who} ${last.text}` : ''}</span>
         </span>
-        <span>API REST v0.4.2 · FastAPI · PostgreSQL · 200 OK</span>
+        <span>API REST v0.4.2 · FastAPI · MySQL · 200 OK</span>
       </div>
     </footer>
   );

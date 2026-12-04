@@ -9,6 +9,7 @@ import { PAGES } from './constants/roles';
 import Login from './pages/Login';
 import TwoFactor from './pages/TwoFactor';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
 import Vitrine from './pages/Vitrine';
 import Panier from './pages/Panier';
 import Planning from './pages/Planning';
@@ -31,7 +32,7 @@ export default function App() {
   // Titre de l'onglet du navigateur
   useEffect(() => {
     const page = PAGES.find(p => `/${p.path}` === location.pathname);
-    const label = page ? page.label : location.pathname === '/inscription' ? 'Inscription' : 'Connexion';
+    const label = page ? page.label : location.pathname === '/inscription' ? 'Inscription' : location.pathname === '/mot-de-passe-oublie' ? 'Mot de passe oublié' : 'Connexion';
     document.title = `${label} — Cendres & Vapeur`;
   }, [location.pathname]);
 
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/inscription" element={<Register />} />
+          <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
           <Route path="/2fa" element={<TwoFactor />} />
           {PAGES.map(page => {
             const Page = PAGE_COMPONENTS[page.path];

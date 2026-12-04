@@ -240,3 +240,106 @@ def delete(email: str) -> None:
             cursor.close()
     finally:
         connection.close()
+
+
+def set_password(email: str, password: str) -> None:
+    """Remplace le mot de passe d'un compte (toujours stocké sous forme de hash)."""
+    if not _mysql_enabled():
+        with _lock:
+            users = _load()
+            if email in users:
+                salt = os.urandom(16)
+                users[email].update({"salt": salt.hex(), "hash": _hash(password, salt)})
+                _save(users)
+        return
+
+    connection = _connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("UPDATE users SET password_hash = %s WHERE email = %s", (_scrypt_hash(password), email))
+            connection.commit()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
+
+
+# ---------- Gestion des comptes (dashboard admin) ----------
+ROLE_IDS = {"invite": 1, "user": 2, "editor": 3, "admin": 4}
+
+
+def list_all() -> list[dict]:
+    """Tous les comptes actifs, pour l'onglet Utilisateurs du dashboard."""
+    if not _mysql_enabled():
+        return [
+            {"id": u["email"], "display_name": u["name"], "email": u["email"], "role": u.get("role", "user"),
+             "two_factor_enabled": True, "last_login_at": None}
+            for u in _load().values()
+        ]
+
+    connection = _connect()
+    try:
+        cursor = connection.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                """
+                SELECT u.id, u.display_name, u.email, r.code AS role,
+                       u.two_factor_enabled, u.last_login_at
+                FROM users AS u
+                JOIN roles AS r ON r.id = u.role_id
+                WHERE u.is_active = TRUE
+                ORDER BY r.level DESC, u.display_name
+                """
+            )
+            rows = cursor.fetchall()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
+    for row in rows:  # dates → texte JSON
+        if row["last_login_at"] is not None:
+            row["last_login_at"] = row["last_login_at"].isoformat()
+        row["two_factor_enabled"] = bool(row["two_factor_enabled"])
+    return rows
+
+
+def find_by_id(user_id: str) -> dict | None:
+    return next((u for u in list_all() if str(u["id"]) == str(user_id)), None)
+
+
+def set_role(user_id: str, role: str) -> None:
+    if not _mysql_enabled():
+        with _lock:
+            users = _load()
+            if user_id in users:
+                users[user_id]["role"] = role
+                _save(users)
+        return
+
+    connection = _connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("UPDATE users SET role_id = %s WHERE id = %s", (ROLE_IDS[role], int(user_id)))
+            connection.commit()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()
+
+
+def touch_login(email: str) -> None:
+    """Enregistre la date de dernière connexion (colonne last_login_at)."""
+    if not _mysql_enabled():
+        return
+    connection = _connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("UPDATE users SET last_login_at = NOW() WHERE email = %s", (email,))
+            connection.commit()
+        finally:
+            cursor.close()
+    finally:
+        connection.close()

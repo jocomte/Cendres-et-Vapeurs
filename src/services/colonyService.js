@@ -1,7 +1,8 @@
 /* Planning, notes de quart, utilisateurs, contact et journal.
    ★ = endpoint cité dans la maquette ; les autres sont des propositions à valider. */
 import api from './api';
-import { USE_MOCK } from '../config';
+import { USE_MOCK, USE_MOCK_AUTH } from '../config';
+import { toUser } from './mappers';
 import { fake } from './mock';
 import { EVENTS } from '../data/planning';
 import { DEMO_NOTES, DEMO_USERS, DEMO_LOGS } from '../data/demo';
@@ -43,13 +44,15 @@ export const eventService = {
    comme si elle était sur le serveur (les changements survivent à la navigation). */
 let mockUsers = structuredClone(DEMO_USERS);
 
+/* Les comptes sont gérés par le même serveur que la connexion :
+   on suit donc VITE_USE_MOCK_AUTH (false = vrais comptes de la table users). */
 export const userService = {
   list() {
-    if (USE_MOCK) return fake(mockUsers, 0);
-    return api.get('/api/users');
+    if (USE_MOCK_AUTH) return fake(mockUsers, 0);
+    return api.get('/api/users').then(rows => rows.map(toUser));
   },
   updateRole(id, role) {
-    if (USE_MOCK) {
+    if (USE_MOCK_AUTH) {
       mockUsers = mockUsers.map(u => (u.id === id ? { ...u, role } : u));
       return fake({ ok: true }, 0);
     }

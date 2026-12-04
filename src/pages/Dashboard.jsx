@@ -18,7 +18,7 @@ import { fr } from '../utils/format';
 import '../styles/pages/dashboard.css';
 
 export default function Dashboard() {
-  const { role, level, userName } = useAuth();
+  const { role, level, userName, email } = useAuth();
   const { orders } = useShop();
   const { sulfur } = useAir();
   const { addLog } = useLogs();
@@ -44,7 +44,7 @@ export default function Dashboard() {
   const revenue = orders.reduce((a, o) => a + o.total, 0);
 
   const modules = [
-    { key: 'users', label: 'Utilisateurs', render: () => <UsersPanel users={users} isAdmin={isAdmin} onRoleChange={changeRole} /> },
+    { key: 'users', label: 'Utilisateurs', render: () => <UsersPanel users={users} isAdmin={isAdmin} onRoleChange={changeRole} myEmail={email} /> },
     { key: 'products', label: 'Produits', render: () => <ProductsPanel /> },
     { key: 'orders', label: 'Commandes', render: () => <OrdersPanel /> }
   ];

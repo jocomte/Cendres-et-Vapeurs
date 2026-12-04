@@ -13,7 +13,7 @@ import re
 import time
 
 import jwt
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -100,11 +100,11 @@ def password_problem(password: str) -> str | None:
     return None
 
 
-def send_code(email: str, role: str) -> dict:
+def send_code(email: str, role: str, purpose: str = "login") -> dict:
     wait = otp.seconds_before_resend(email)
     if wait:
         raise HTTPException(status_code=429, detail=f"un télégramme vient de partir, réessayez dans {wait} s.")
-    code = otp.new_code(email, role)
+    code = otp.new_code(email, role, purpose)
     try:
         send_otp(email, code)
     except MailError as exc:
@@ -174,13 +174,13 @@ def resend(body: EmailIn):
     challenge = otp.get(email)
     if not challenge:
         raise HTTPException(status_code=404, detail="aucune connexion en cours, recommencez l'étape 1.")
-    return send_code(email, challenge.role)
+    return send_code(email, challenge.role, challenge.purpose)
 
 
 @app.post("/api/auth/verify-2fa")
 def verify(body: VerifyIn):
     email = body.email.lower()
-    ok, reason, challenge = otp.check(email, body.code)
+    ok, reason, challenge = otp.check(email, body.code, "login")
     if not ok:
         if reason == "too_many":
             raise HTTPException(status_code=429, detail="trop d'essais, demandez un nouveau code.")
@@ -192,6 +192,7 @@ def verify(body: VerifyIn):
         if challenge.role == "admin" and email == ADMIN_EMAIL
         else user.get("name", email.split("@")[0])
     )
+    users.touch_login(email)
     now = int(time.time())
     token = jwt.encode(
         {"sub": email, "name": name, "role": challenge.role, "iat": now, "exp": now + JWT_MINUTES * 60},
@@ -199,3 +200,103 @@ def verify(body: VerifyIn):
         algorithm="HS256",
     )
     return {"token": token, "role": challenge.role, "name": name}
+
+
+# ---------- Mot de passe oublié ----------
+class ResetIn(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=1)
+
+
+def code_for_account(email: str, purpose: str) -> dict:
+    """Envoie un code si le compte existe. Réponse identique sinon :
+    on ne révèle pas quelles adresses ont un compte."""
+    if ADMIN_EMAIL and email == ADMIN_EMAIL:
+        # L'admin est défini dans server/.env : connexion par mot de passe uniquement
+        raise HTTPException(status_code=403, detail="le compte administrateur se connecte avec son mot de passe (défini dans server/.env).")
+    user = users.find(email)
+    if not user:
+        return {"sent": True, "expires_in": OTP_TTL, "mode": MAIL_MODE}
+    return send_code(email, user["role"], purpose)
+
+
+@app.post("/api/auth/login-code", status_code=202)
+def login_code(body: EmailIn):
+    """Connexion sans mot de passe : un code est envoyé, puis vérifié par /verify-2fa."""
+    return code_for_account(body.email.lower(), "login")
+
+
+@app.post("/api/auth/forgot-password", status_code=202)
+def forgot_password(body: EmailIn):
+    """Étape 1 du changement de mot de passe : envoi d'un code de réinitialisation."""
+    return code_for_account(body.email.lower(), "reset")
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(body: ResetIn):
+    """Étape 2 : code de réinitialisation + nouveau mot de passe."""
+    email = body.email.lower()
+    problem = password_problem(body.password)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    ok, reason, _ = otp.check(email, body.code, "reset")
+    if not ok:
+        if reason == "too_many":
+            raise HTTPException(status_code=429, detail="trop d'essais, demandez un nouveau code.")
+        raise HTTPException(status_code=401, detail="code invalide ou expiré.")
+    users.set_password(email, body.password)
+    return {"ok": True}
+
+
+# ---------- Gestion des rôles (dashboard) ----------
+LEVELS = {"invite": 0, "user": 1, "editor": 2, "admin": 3}
+
+
+def current_user(authorization: str = Header(default="")) -> dict:
+    """Lit le jeton JWT envoyé par le front (Authorization: Bearer ...)
+    puis relit le compte EN BASE : un rôle retiré prend effet tout de suite."""
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        data = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="session expirée, reconnectez-vous.") from None
+    user = users.find(data.get("sub", ""))
+    if not user:
+        raise HTTPException(status_code=401, detail="compte introuvable ou désactivé.")
+    return user
+
+
+def require(level: int):
+    """Dépendance FastAPI : refuse (403) si le rôle est trop bas."""
+    def check(user: dict = Depends(current_user)) -> dict:
+        if LEVELS.get(user["role"], 0) < level:
+            raise HTTPException(status_code=403, detail="accréditation insuffisante.")
+        return user
+    return check
+
+
+class RoleIn(BaseModel):
+    role: str
+
+
+@app.get("/api/users")
+def list_users(_: dict = Depends(require(2))):
+    """Liste des citoyens : éditeurs et administrateurs."""
+    return users.list_all()
+
+
+@app.patch("/api/users/{user_id}/role")
+def change_role(user_id: str, body: RoleIn, me: dict = Depends(require(3))):
+    """Changement de rôle : administrateurs uniquement."""
+    if body.role not in LEVELS:
+        raise HTTPException(status_code=422, detail="rôle inconnu.")
+    target = users.find_by_id(user_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="citoyen introuvable.")
+    if target["email"] == me["email"]:
+        raise HTTPException(status_code=403, detail="vous ne pouvez pas modifier votre propre rôle.")
+    if ADMIN_EMAIL and target["email"] == ADMIN_EMAIL:
+        raise HTTPException(status_code=403, detail="le compte administrateur principal est défini dans server/.env.")
+    users.set_role(user_id, body.role)
+    return {"ok": True}

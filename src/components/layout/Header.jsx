@@ -13,7 +13,7 @@ export default function Header() {
   const { role, userName, logout } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const logged = role && !['/login', '/2fa', '/inscription'].includes(pathname);
+  const logged = role && !['/login', '/2fa', '/inscription', '/mot-de-passe-oublie'].includes(pathname);
 
   const quit = () => {
     logout();
@@ -23,7 +23,7 @@ export default function Header() {
   return (
     <header className="site-header">
       <div className="wrap hdr">
-        <Link className="brand" to={role ? '/vitrine' : '/login'} aria-label="Cendres et Vapeur, accueil">
+        <Link className="brand" to={role ? '/vitrine' : '/login'} title="Accueil">
           <GearPair />
           <span>
             <b>CENDRES &amp; VAPEUR</b>

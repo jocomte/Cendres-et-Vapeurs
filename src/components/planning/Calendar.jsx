@@ -19,16 +19,17 @@ export default function Calendar({ events, notes, selected, onSelect }) {
           const ev = (events[n] || []).map(k => EVT_KIND[k]);
           const nNotes = notes.filter(x => x.day === n).length;
           const level = pressureOf(events, n);
-          const label = `${n} février, ${ev.length || 'aucun'} événement${ev.length > 1 ? 's' : ''}, ${PRESSURE[level].name.toLowerCase()}${nNotes ? `, ${nNotes} note(s)` : ''}`;
+          const summary = `, ${ev.length || 'aucun'} événement${ev.length > 1 ? 's' : ''}, ${PRESSURE[level].name.toLowerCase()}${nNotes ? `, ${nNotes} note(s)` : ''}`;
 
           return (
-            <button key={n} type="button" className={`day p${level}`} aria-pressed={selected === n} aria-label={label} onClick={() => onSelect(n)}>
+            <button key={n} type="button" className={`day p${level}`} aria-pressed={selected === n} onClick={() => onSelect(n)}>
               <span className="day-top">
-                <strong>{n}</strong>
+                <strong>{n}<span className="sr"> février</span></strong>
                 {n === TODAY && <span className="today">AUJ.</span>}
               </span>
               {ev.slice(0, 2).map((e, i) => <span key={i} className="ev" style={{ borderColor: e.color }}>{e.short}</span>)}
               {ev.length > 2 && <span className="more">+{ev.length - 2} autre</span>}
+              <span className="sr">{summary}</span>
               <span className="bars" aria-hidden="true">
                 {ev.map((e, i) => <i key={i} style={{ background: e.color }} />)}
               </span>

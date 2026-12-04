@@ -35,6 +35,13 @@ export function AuthProvider({ children }) {
     setPending({ email: mail, demoRole, name: null, isNew: false, mode: res?.mode });
   }, []);
 
+  /** Connexion par code (sans mot de passe) → même écran 2FA ensuite */
+  const requestLoginCode = useCallback(async mail => {
+    const res = await authService.loginCode(mail);
+    setEmail(mail);
+    setPending({ email: mail, demoRole: 'user', name: null, isNew: false, viaCode: true, mode: res?.mode });
+  }, []);
+
   /** Renvoie un nouveau code à la même adresse */
   const resendCode = useCallback(() => authService.resend(pending.email), [pending]);
 
@@ -70,8 +77,8 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   const value = useMemo(
-    () => ({ role, email, userName, level: levelOf(role), pending, register, requestCode, verifyCode, resendCode, enterAsGuest, logout }),
-    [role, email, userName, pending, register, requestCode, verifyCode, resendCode, enterAsGuest, logout]
+    () => ({ role, email, userName, level: levelOf(role), pending, register, requestCode, requestLoginCode, verifyCode, resendCode, enterAsGuest, logout }),
+    [role, email, userName, pending, register, requestCode, requestLoginCode, verifyCode, resendCode, enterAsGuest, logout]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

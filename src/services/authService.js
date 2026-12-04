@@ -21,6 +21,24 @@ export const authService = {
     return api.post('/api/auth/login', { email, password });
   },
 
+  /** Connexion sans mot de passe : envoie un code de connexion (vérifié ensuite par verify2fa) */
+  loginCode(email) {
+    if (USE_MOCK_AUTH) return fake({ sent: true, expires_in: 300 });
+    return api.post('/api/auth/login-code', { email });
+  },
+
+  /** Mot de passe oublié, étape 1 : envoie un code de réinitialisation */
+  forgotPassword(email) {
+    if (USE_MOCK_AUTH) return fake({ sent: true, expires_in: 300 });
+    return api.post('/api/auth/forgot-password', { email });
+  },
+
+  /** Mot de passe oublié, étape 2 : code + nouveau mot de passe */
+  resetPassword(email, code, password) {
+    if (USE_MOCK_AUTH) return code === DEMO_OTP ? fake({ ok: true }) : fail(401, 'code invalide ou expiré.');
+    return api.post('/api/auth/reset-password', { email, code, password });
+  },
+
   /** Renvoie un nouveau code (limité à un envoi toutes les 30 s côté serveur) */
   resend(email) {
     if (USE_MOCK_AUTH) return fake({ sent: true, expires_in: 300 });

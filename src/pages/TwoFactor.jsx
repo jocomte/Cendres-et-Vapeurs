@@ -59,9 +59,9 @@ export default function TwoFactor() {
   return (
     <section aria-labelledby="t-2fa" className="otp">
       <form className="plate col otp-form" onSubmit={submit} noValidate>
-        <h1 id="t-2fa" className="otp-title">{pending.isNew ? 'Vérification de l’adresse' : 'Preuve de citoyenneté'} — étape 2/2</h1>
+        <h1 id="t-2fa" className="otp-title">{pending.isNew ? 'Vérification de l’adresse' : pending.viaCode ? 'Code de connexion' : 'Preuve de citoyenneté'} — étape 2/2</h1>
         <p className="muted m0">
-          Un télégramme à 6 chiffres vient de partir vers <strong className="otp-mail">{pending.email}</strong>. Il expire dans 5 minutes.
+          {pending.viaCode ? 'Si un compte existe avec cette adresse, un' : 'Un'} télégramme à 6 chiffres vient de partir vers <strong className="otp-mail">{pending.email}</strong>. Il expire dans 5 minutes.
         </p>
 
         <div className="mailtrap">

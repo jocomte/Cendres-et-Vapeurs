@@ -21,8 +21,8 @@ export default function ProductsPanel() {
             <td>{p.stock}</td>
             <td>
               <div className="card-actions">
-                <button type="button" className="btn ghost sm" aria-label={`Réapprovisionner ${p.name} de 10 unités`} onClick={() => restock(p.id)}>+10 stock</button>
-                <button type="button" className="btn ghost sm" aria-label={`Réinitialiser le cours de ${p.name}`} onClick={() => resetPrice(p.id)}>Cours de base</button>
+                <button type="button" className="btn ghost sm" aria-label={`+10 stock : ${p.name}`} onClick={() => restock(p.id)}>+10 stock</button>
+                <button type="button" className="btn ghost sm" aria-label={`Cours de base : ${p.name}`} onClick={() => resetPrice(p.id)}>Cours de base</button>
               </div>
             </td>
           </tr>

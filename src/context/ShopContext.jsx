@@ -33,7 +33,7 @@ export function ShopProvider({ children }) {
   // Chargement initial depuis l'API (ou les données de démo)
   useEffect(() => {
     orderService.list().then(setOrders).catch(() => {});
-    if (!USE_MOCK) productService.list().then(list => setProducts(list.map(withUi))).catch(() => {});
+    if (!USE_MOCK) productService.list().then(setProducts).catch(() => {}); // déjà traduits par mappers.js
   }, []);
 
   /* L'offre fait redescendre les cours vers leur base : 2 produits au hasard toutes les 4 s.
@@ -115,10 +115,11 @@ export function ShopProvider({ children }) {
         const p = product(id);
         return { id, name: p.name, price: p.price, qty };
       });
-      const num = `FAC-2026-${String(40 + orders.length).padStart(4, '0')}`;
+      let num = `FAC-2026-${String(40 + orders.length).padStart(4, '0')}`;
       const date = new Date().toLocaleDateString('fr-FR');
       const items = lines.reduce((a, l) => a + l.qty, 0);
-      await orderService.create({ num, lines, promo: promo?.label ?? null, total: totals.total });
+      const saved = await orderService.create({ items: lines, discountCode: promo?.code ?? null });
+      if (saved?.num) num = saved.num; // numéro généré par la base (trigger orders_before_insert)
 
       setProducts(list => list.map(p => {
         const line = lines.find(l => l.id === p.id);

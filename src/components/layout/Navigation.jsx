@@ -36,11 +36,12 @@ export default function Navigation() {
         to={`/${page.path}`}
         onClick={onClick}
         className={`nav-btn ${locked ? 'locked' : ''}`}
-        aria-label={`${page.label}${locked ? ' (verrouillé)' : ''}${showBadge ? `, ${cartCount} articles` : ''}`}
       >
         <Icon size={15} strokeWidth={2} aria-hidden="true" />
         {page.label}
-        {showBadge && <span className="badge" key={cartCount}>{cartCount}</span>}
+        {/* Texte lu par les lecteurs d'écran, invisible à l'écran (classe .sr) */}
+        {locked && <span className="sr"> (verrouillé)</span>}
+        {showBadge && <span className="badge" key={cartCount}>{cartCount}<span className="sr"> articles</span></span>}
       </NavLink>
     );
   });

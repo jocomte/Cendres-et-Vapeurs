@@ -5,7 +5,7 @@ import { WS_URL } from '../config';
 import '../styles/pages/telegraphe.css';
 
 export default function Telegraphe() {
-  const { messages, typing, send, connected } = useChat();
+  const { messages, typing, send, connected, refused } = useChat();
   const [text, setText] = useState('');
   const logRef = useRef(null);
 
@@ -31,7 +31,7 @@ export default function Telegraphe() {
         </div>
         <span className={`ws-status ${connected ? 'on' : 'off'}`}>
           <span className="dot" />
-          {connected ? 'WebSocket connecté' : 'Connexion en cours…'} · {WS_URL}/ws/telegraphe
+          {refused ? 'Accès refusé par le serveur' : connected ? 'WebSocket connecté' : 'Connexion en cours…'} · {WS_URL}/ws/telegraphe
         </span>
       </div>
 

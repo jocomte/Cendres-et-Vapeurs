@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.db.session import SessionLocal
-from app.routers import auth, health
+from app.routers import auth, cart, health, orders, promos
 from app.services import accounts
 
 logger = logging.getLogger("cendres")
@@ -16,8 +16,6 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Provisionne l'admin du .env. Si la base est éteinte, l'API démarre quand même
-    # (/health répondra 503) au lieu de planter au lancement.
     if settings.admin_email and settings.admin_password:
         try:
             with SessionLocal() as db:
@@ -34,7 +32,7 @@ app = FastAPI(title="Cendres & Vapeur — API", version="0.2.0", lifespan=lifesp
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",  # Vite peut prendre 5173, 5174…
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -43,3 +41,6 @@ app.add_middleware(
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(cart.router)
+app.include_router(promos.router)
+app.include_router(orders.router)

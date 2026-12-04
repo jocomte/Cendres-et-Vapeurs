@@ -81,6 +81,27 @@ def create_product(data: ProductIn, user = Depends(require_role(Role.EDITOR))):
 | Éditeur | créer/modifier/supprimer des produits, télégraphe de l'ombre |
 | Administrateur | gérer les utilisateurs, toutes les commandes, modérer le chat |
 
+## Panier, remises, commandes, factures (issue #11)
+Tous les montants sont **recalculés côté serveur** ; le front n'envoie que ids, quantités et code.
+| Endpoint | Corps | Réponse |
+|---|---|---|
+| `GET /api/cart` | | panier : `items`, `subtotal`, `discount`, `discount_amount`, `total` |
+| `POST /api/cart/items` | `{product_id, quantity}` | 201 + panier (quantités additionnées) — 404 produit, 409 stock |
+| `PATCH /api/cart/items/{product_id}` | `{quantity}` (0 = retire) | panier |
+| `DELETE /api/cart/items/{product_id}` · `DELETE /api/cart` | | panier |
+| `POST /api/promos/validate` | `{code, subtotal?}` | `{valid, discount_amount, total…}` sans rien consommer — 404 inconnu, 400 expiré/inactif/épuisé |
+| `POST /api/cart/discount` · `DELETE /api/cart/discount` | `{code}` | panier avec remise |
+| `POST /api/orders` | `{payment_method?, code?, items?, card?, barter?}` | 201 commande (`status: paid`, `number: FAC-AAAA-NNNN`) |
+| `GET /api/orders` · `GET /api/orders/{id}` | `?scope=all` (admin) | commandes (propriétaire ou admin, sinon 404) |
+| `GET /api/orders/{id}/invoice` | | facture **HTML** imprimable |
+| `GET /api/orders/{id}/invoice.pdf` | | facture **PDF** (téléchargement) |
+
+- La commande est validée en **une transaction** : stock décrémenté, remise consommée, prix figés dans
+  `order_items`. Un échec (stock pris entre-temps, code épuisé, paiement refusé) annule tout.
+- Paiement simulé : aucune donnée de carte stockée. Sans `card`, accepté ; numéro invalide → 422 ;
+  `4000 0000 0000 0002` → 402 (refus). `payment_method: "barter"` + `barter{offered_item,…}` → commande `pending`.
+- Les factures demandent le jeton `Bearer` : côté front, `fetch` + `blob` (un simple lien `<a href>` n'enverrait pas le jeton).
+
 ## Reste à faire (attendu par le front, voir README de la branche `mamad`)
-`/api/products`, `/api/promos/validate`, `/api/orders`, `/api/events`, `/api/notes`, `/api/users`,
+`/api/products`, `/api/events`, `/api/notes`, `/api/users`,
 `/api/contact`, `/api/logs`, WebSockets `/ws/air` et `/ws/telegraphe`.

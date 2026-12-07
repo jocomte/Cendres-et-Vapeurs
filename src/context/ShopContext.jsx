@@ -1,6 +1,6 @@
 /* Boutique : catalogue, « bourse du cuivre », votes, panier, remises,
    paiement simulé, commandes et facture. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import useInterval from '../hooks/useInterval';
 import { useAuth } from './AuthContext';
 import { useLogs } from './LogContext';
@@ -15,15 +15,18 @@ const ShopContext = createContext(null);
 /* Ajoute les champs d'affichage à un produit venant de l'API */
 const withUi = p => ({ ...p, price: p.price ?? p.base, prev: p.price ?? p.base, liked: false, open: false });
 
+/* Délai entre deux relectures du catalogue : les votes des autres citoyens reclassent la vitrine */
+const REFRESH_MS = 5000;
+
 /* Bourse du cuivre : la demande fait monter le cours de `pct` (0.04 = +4 %) */
 const bump = (p, pct) => ({ ...p, prev: p.price, price: round2(p.price * (1 + pct)) });
 
 export function ShopProvider({ children }) {
-  const { userName } = useAuth();
+  const { userName, role } = useAuth();
   const { addLog } = useLogs();
-  const { withLoader } = useUI();
+  const { withLoader, toast } = useUI();
 
-  const [products, setProducts] = useState(() => PRODUCTS.map(withUi));
+  const [products, setProducts] = useState(() => (USE_MOCK ? PRODUCTS.map(withUi) : []));
   const [cart, setCart] = useState({}); // { idProduit: quantité }
   const [promo, setPromo] = useState(null); // remise appliquée
   const [orders, setOrders] = useState([]);
@@ -33,8 +36,36 @@ export function ShopProvider({ children }) {
   // Chargement initial depuis l'API (ou les données de démo)
   useEffect(() => {
     orderService.list().then(setOrders).catch(() => {});
-    if (!USE_MOCK) productService.list().then(setProducts).catch(() => {}); // déjà traduits par mappers.js
   }, []);
+
+  /* Catalogue en direct. `syncId` change à chaque vote ou changement de compte :
+     une réponse demandée avant est périmée, on l'ignore. */
+  const syncId = useRef(0);
+  const voting = useRef(new Set()); // produits dont le vote est en cours d'envoi
+
+  const refreshProducts = useCallback(async () => {
+    const id = syncId.current;
+    const fresh = await productService.list();
+    if (id !== syncId.current) return;
+    // Likes et stock viennent de la base ; le cours affiché et le volet ouvert restent ceux de l'écran
+    setProducts(list => fresh.map(p => {
+      const old = list.find(x => x.id === p.id);
+      return old ? { ...p, price: old.price, prev: old.prev, open: old.open } : p;
+    }));
+    // Un produit retiré de la vente quitte aussi le panier
+    setCart(c => Object.fromEntries(Object.entries(c).filter(([pid]) => fresh.some(p => p.id === pid))));
+  }, []);
+
+  // Au démarrage et à chaque connexion/déconnexion (« mon vote » dépend du compte)
+  useEffect(() => {
+    if (USE_MOCK) return;
+    syncId.current += 1;
+    refreshProducts().catch(e => toast(e.status, e.detail));
+  }, [role, refreshProducts, toast]);
+
+  useInterval(() => {
+    if (voting.current.size === 0) refreshProducts().catch(() => {}); // nouvel essai au prochain passage
+  }, USE_MOCK ? null : REFRESH_MS);
 
   /* L'offre fait redescendre les cours vers leur base : 2 produits au hasard toutes les 4 s.
      (Avec la vraie API, ces variations devraient venir du serveur.) */
@@ -56,12 +87,23 @@ export function ShopProvider({ children }) {
   const update = (id, fn) => setProducts(list => list.map(p => (p.id === id ? fn(p) : p)));
 
   /* ---------- Vitrine ---------- */
-  const toggleLike = id => {
+  const toggleLike = async id => {
+    if (voting.current.has(id)) return; // double clic
     const p = product(id);
     const liked = !p.liked;
-    update(id, x => ({ ...x, liked, likes: x.likes + (liked ? 1 : -1) }));
-    if (liked) addLog(userName, `a voté pour « ${p.name} ».`);
-    productService.like(id, liked).catch(() => {});
+    voting.current.add(id);
+    syncId.current += 1;
+    update(id, x => ({ ...x, liked, likes: x.likes + (liked ? 1 : -1) })); // reclassement immédiat
+    try {
+      const saved = await productService.like(id, liked);
+      if (saved) update(id, x => ({ ...x, liked: saved.liked, likes: saved.likes })); // total réel de la base
+      if (liked) addLog(userName, `a voté pour « ${p.name} ».`);
+    } catch (e) {
+      update(id, x => ({ ...x, liked: p.liked, likes: p.likes })); // vote refusé : on annule
+      toast(e.status, e.detail);
+    } finally {
+      voting.current.delete(id);
+    }
   };
 
   const inspect = id => {

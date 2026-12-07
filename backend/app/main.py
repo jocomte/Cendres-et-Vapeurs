@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.db.session import SessionLocal
-from app.routers import auth, cart, health, orders, promos
+from app.routers import auth, cart, health, orders, products, promos
 from app.services import accounts
 
 logger = logging.getLogger("cendres")
@@ -41,6 +41,7 @@ app.add_middleware(
 register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(products.router)
 app.include_router(cart.router)
 app.include_router(promos.router)
 app.include_router(orders.router)

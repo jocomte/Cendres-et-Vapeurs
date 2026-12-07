@@ -81,6 +81,15 @@ def create_product(data: ProductIn, user = Depends(require_role(Role.EDITOR))):
 | Éditeur | créer/modifier/supprimer des produits, télégraphe de l'ombre |
 | Administrateur | gérer les utilisateurs, toutes les commandes, modérer le chat |
 
+## Vitrine et votes (issue #10)
+| Endpoint | Rôle | Réponse |
+|---|---|---|
+| `GET /api/products` | Invité | produits actifs triés par `likes` décroissants, avec `liked` (mon vote) |
+| `GET /api/products/{id}` | Invité | détail du produit — 404 inconnu ou retiré |
+| `POST /api/products/{id}/like` · `DELETE /api/products/{id}/like` | Utilisateur | produit à jour (`likes`, `liked`) — 401, 403, 404 |
+
+Un seul vote par citoyen et par produit : refaire le même appel ne change rien.
+
 ## Panier, remises, commandes, factures (issue #11)
 Tous les montants sont **recalculés côté serveur** ; le front n'envoie que ids, quantités et code.
 | Endpoint | Corps | Réponse |
@@ -103,5 +112,5 @@ Tous les montants sont **recalculés côté serveur** ; le front n'envoie que id
 - Les factures demandent le jeton `Bearer` : côté front, `fetch` + `blob` (un simple lien `<a href>` n'enverrait pas le jeton).
 
 ## Reste à faire (attendu par le front, voir README de la branche `mamad`)
-`/api/products`, `/api/events`, `/api/notes`, `/api/users`,
+`PATCH /api/products/{id}`, `/api/events`, `/api/notes`, `/api/users`,
 `/api/contact`, `/api/logs`, WebSockets `/ws/air` et `/ws/telegraphe`.

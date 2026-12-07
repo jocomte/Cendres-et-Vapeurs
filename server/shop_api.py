@@ -417,6 +417,7 @@ def list_products(user: User | None = Depends(optional_shop_user), db: Session =
     likes = dict(db.execute(select(product_likes.c.product_id, func.count()).select_from(product_likes)
                             .group_by(product_likes.c.product_id)).all())
     mine = set(db.scalars(select(product_likes.c.product_id).where(product_likes.c.user_id == user.id)).all()) if user else set()
+    rows = sorted(rows, key=lambda p: -likes.get(p.id, 0))  # pression populaire ; à égalité, ordre des id
     return [product_out(p, likes.get(p.id, 0), p.id in mine) for p in rows]
 
 
@@ -440,12 +441,14 @@ def like_product(product_id: int, user: User = Depends(require_user), db: Sessio
     p = db.get(Product, product_id)
     if not p or not p.is_active: raise HTTPException(404, "produit introuvable.")
     db.execute(product_likes.insert().prefix_with("IGNORE").values(user_id=user.id, product_id=product_id))
-    return {"ok": True}
+    db.commit()  # vote enregistré AVANT de répondre : le prochain GET le voit forcément
+    return get_product(product_id, user, db)
 
 @router.delete("/api/products/{product_id}/like")
 def unlike_product(product_id: int, user: User = Depends(require_user), db: Session = Depends(get_db)):
     db.execute(product_likes.delete().where(product_likes.c.user_id == user.id, product_likes.c.product_id == product_id))
-    return {"ok": True}
+    db.commit()
+    return get_product(product_id, user, db)
 
 @router.patch("/api/products/{product_id}")
 def update_product(product_id: int, body: dict, user: User = Depends(require_editor), db: Session = Depends(get_db)):

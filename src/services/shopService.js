@@ -12,16 +12,18 @@ import { toOrder, toProduct, toPromo } from './mappers';
 export const productService = {
   list() {
     if (USE_MOCK) return fake(PRODUCTS, 0);
-    return api.get('/api/products').then(rows => rows.map(toProduct)); // triés par likes côté front
+    return api.get('/api/products').then(rows => rows.map(toProduct)); // triés par likes
   },
   /** ★ GET /api/products/:id — la consultation fait varier le cours côté serveur */
   view(id) {
     if (USE_MOCK) return fake(null, 0);
     return api.get(`/api/products/${id}`).then(toProduct);
   },
+  /** Ajoute ou retire mon vote → produit à jour (null en mode démo) */
   like(id, liked) {
-    if (USE_MOCK) return fake({ ok: true }, 0);
-    return liked ? api.post(`/api/products/${id}/like`) : api.delete(`/api/products/${id}/like`);
+    if (USE_MOCK) return fake(null, 0);
+    const path = `/api/products/${id}/like`;
+    return (liked ? api.post(path) : api.delete(path)).then(toProduct);
   },
   /** Mise à jour éditeur/admin (stock, retour au cours de base) */
   update(id, patch) {

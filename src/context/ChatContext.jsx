@@ -15,7 +15,7 @@ import { session } from '../services/session';
 import { toMessage } from '../services/mappers';
 import { DEMO_CHAT, CHAT_REPLIES } from '../data/demo';
 import { ROLE_LABEL } from '../constants/roles';
-import { USE_MOCK, WS_URL } from '../config';
+import { USE_MOCK_CHAT as USE_MOCK, WS_URL } from '../config'; // interrupteur du télégraphe
 import { now, uid } from '../utils/format';
 
 const ChatContext = createContext(null);

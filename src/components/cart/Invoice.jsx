@@ -1,6 +1,8 @@
 /* Facture imprimable (format HTML → « Imprimer / enregistrer en PDF ») */
 import { Link } from 'react-router-dom';
 import { orderService } from '../../services/shopService';
+import { session } from '../../services/session';
+import { USE_MOCK_SHOP } from '../../config';
 import { fr } from '../../utils/format';
 
 export default function Invoice({ invoice: inv }) {
@@ -8,6 +10,11 @@ export default function Invoice({ invoice: inv }) {
     <>
       <div className="actions noprint invoice-actions">
         <button type="button" className="btn" onClick={() => window.print()}>Imprimer / enregistrer en PDF</button>
+        {!USE_MOCK_SHOP && (
+          <a className="btn ghost link-btn" href={orderService.invoiceUrl(inv.num, session.token())} target="_blank" rel="noreferrer">
+            Facture du serveur (nouvel onglet)
+          </a>
+        )}
         <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>
       </div>
 

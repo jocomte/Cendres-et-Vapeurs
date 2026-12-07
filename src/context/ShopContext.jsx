@@ -7,7 +7,7 @@ import { useLogs } from './LogContext';
 import { useUI } from './UIContext';
 import { productService, promoService, orderService } from '../services/shopService';
 import { PRODUCTS } from '../data/products';
-import { USE_MOCK } from '../config';
+import { USE_MOCK_SHOP as USE_MOCK } from '../config'; // interrupteur de la boutique
 import { fr, round2 } from '../utils/format';
 
 const ShopContext = createContext(null);
@@ -19,9 +19,9 @@ const withUi = p => ({ ...p, price: p.price ?? p.base, prev: p.price ?? p.base, 
 const bump = (p, pct) => ({ ...p, prev: p.price, price: round2(p.price * (1 + pct)) });
 
 export function ShopProvider({ children }) {
-  const { userName } = useAuth();
+  const { userName, email, level } = useAuth();
   const { addLog } = useLogs();
-  const { withLoader } = useUI();
+  const { withLoader, toast } = useUI();
 
   const [products, setProducts] = useState(() => PRODUCTS.map(withUi));
   const [cart, setCart] = useState({}); // { idProduit: quantité }
@@ -30,14 +30,31 @@ export function ShopProvider({ children }) {
   const [payStep, setPayStep] = useState('cart'); // 'cart' | 'pay' | 'invoice'
   const [invoice, setInvoice] = useState(null);
 
-  // Chargement initial depuis l'API (ou les données de démo)
-  useEffect(() => {
-    orderService.list().then(setOrders).catch(() => {});
-    if (!USE_MOCK) productService.list().then(setProducts).catch(() => {}); // déjà traduits par mappers.js
+  /* Mode API : (re)charge le catalogue en gardant l'état d'affichage local
+     (fiche « Inspecter » ouverte). Les cours, likes et stocks viennent de la base. */
+  const refreshProducts = useCallback(() => {
+    if (USE_MOCK) return;
+    productService.list()
+      .then(list => setProducts(old => list.map(p => ({ ...p, open: old.find(o => o.id === p.id)?.open ?? false }))))
+      .catch(() => {});
   }, []);
 
-  /* L'offre fait redescendre les cours vers leur base : 2 produits au hasard toutes les 4 s.
-     (Avec la vraie API, ces variations devraient venir du serveur.) */
+  const refreshOrders = useCallback(() => {
+    orderService.list().then(setOrders).catch(() => {}); // 403 pour un simple utilisateur : liste vide
+  }, []);
+
+  // Chargement au démarrage ET à chaque changement de compte : les commandes
+  // (éditeurs/admins) et les « likes » dépendent de la personne connectée.
+  useEffect(() => {
+    refreshOrders();
+    refreshProducts();
+  }, [refreshOrders, refreshProducts, email, level]);
+
+  // Mode API : vitrine « temps réel » → nouvelle lecture toutes les 4 s (cours, votes, stocks)
+  useInterval(refreshProducts, USE_MOCK ? null : 4000);
+
+  /* Mode simulé : l'offre fait redescendre les cours vers leur base,
+     2 produits au hasard toutes les 4 s (en mode API, c'est le serveur qui le fait). */
   useInterval(() => {
     const picks = [0, 1].map(() => ({ index: Math.floor(Math.random() * PRODUCTS.length), noise: Math.random() - 0.55 }));
     setProducts(list => {
@@ -50,7 +67,7 @@ export function ShopProvider({ children }) {
       });
       return next;
     });
-  }, 4000);
+  }, USE_MOCK ? 4000 : null);
 
   const product = useCallback(id => products.find(p => p.id === id), [products]);
   const update = (id, fn) => setProducts(list => list.map(p => (p.id === id ? fn(p) : p)));
@@ -59,21 +76,27 @@ export function ShopProvider({ children }) {
   const toggleLike = id => {
     const p = product(id);
     const liked = !p.liked;
-    update(id, x => ({ ...x, liked, likes: x.likes + (liked ? 1 : -1) }));
+    update(id, x => ({ ...x, liked, likes: x.likes + (liked ? 1 : -1) })); // affichage immédiat
     if (liked) addLog(userName, `a voté pour « ${p.name} ».`);
-    productService.like(id, liked).catch(() => {});
+    productService.like(id, liked)
+      .then(res => { if (res?.likes !== undefined) update(id, x => ({ ...x, likes: res.likes, liked: res.liked })); }) // valeur de la base
+      .catch(e => { update(id, x => ({ ...x, liked: !liked, likes: x.likes + (liked ? -1 : 1) })); toast(e.status, e.detail); });
   };
 
   const inspect = id => {
     const p = product(id);
     const pct = 0.01 + Math.random() * 0.03; // la consultation fait monter le cours
+    if (!USE_MOCK) {
+      update(id, x => ({ ...x, open: !x.open }));
+      if (!p.open) productService.view(id).then(fresh => update(id, x => ({ ...fresh, open: x.open }))).catch(() => {}); // cours monté par le serveur
+      return;
+    }
     update(id, x => (x.open ? { ...x, open: false } : { ...bump(x, pct), open: true }));
-    if (!p.open) productService.view(id).catch(() => {});
   };
 
   const addToCart = id => {
     setCart(c => ({ ...c, [id]: (c[id] || 0) + 1 }));
-    update(id, p => bump(p, 0.04)); // l'achat fait monter le cours
+    if (USE_MOCK) update(id, p => bump(p, 0.04)); // l'achat fait monter le cours (en mode API : au paiement, côté serveur)
     addLog(userName, `a mis « ${product(id).name} » en caisse.`);
   };
 
@@ -111,38 +134,49 @@ export function ShopProvider({ children }) {
   /** Paiement simulé → commande, baisse du stock, facture */
   const checkout = () =>
     withLoader(async () => {
-      const lines = Object.entries(cart).map(([id, qty]) => {
-        const p = product(id);
-        return { id, name: p.name, price: p.price, qty };
-      });
-      let num = `FAC-2026-${String(40 + orders.length).padStart(4, '0')}`;
-      const date = new Date().toLocaleDateString('fr-FR');
-      const items = lines.reduce((a, l) => a + l.qty, 0);
-      const saved = await orderService.create({ items: lines, discountCode: promo?.code ?? null });
-      if (saved?.num) num = saved.num; // numéro généré par la base (trigger orders_before_insert)
+      try {
+        const lines = Object.entries(cart).map(([id, qty]) => {
+          const p = product(id);
+          return { id, name: p.name, price: p.price, qty };
+        });
+        let num = `FAC-2026-${String(40 + orders.length).padStart(4, '0')}`;
+        const date = new Date().toLocaleDateString('fr-FR');
+        const items = lines.reduce((a, l) => a + l.qty, 0);
+        const saved = await orderService.create({ items: lines, discountCode: promo?.code ?? null });
 
-      setProducts(list => list.map(p => {
-        const line = lines.find(l => l.id === p.id);
-        return line ? { ...p, stock: Math.max(0, p.stock - line.qty) } : p;
-      }));
-      setInvoice({ num, date, client: userName, lines, ...totals, promo: promo ? promo.label : '(aucune)' });
-      setOrders(list => [...list, { num, date, client: userName, items, total: totals.total, status: 'Payée' }]);
-      setCart({});
-      setPromo(null);
-      setPayStep('invoice');
-      addLog(userName, `a réglé la commande ${num} (${fr(totals.total)} Cu).`, 'ok');
+        if (saved) {
+          // Mode API : la facture reprend EXACTEMENT ce que le serveur a facturé
+          num = saved.num;
+          setInvoice({ num, date: saved.date, client: saved.client, lines: saved.lines, sub: saved.sub, disc: saved.disc, total: saved.total, promo: saved.promoCode ?? '(aucune)' });
+          refreshProducts();
+          refreshOrders();
+        } else {
+          setProducts(list => list.map(p => {
+            const line = lines.find(l => l.id === p.id);
+            return line ? { ...p, stock: Math.max(0, p.stock - line.qty) } : p;
+          }));
+          setInvoice({ num, date, client: userName, lines, ...totals, promo: promo ? promo.label : '(aucune)' });
+          setOrders(list => [...list, { num, date, client: userName, items, total: totals.total, status: 'Payée' }]);
+        }
+        setCart({});
+        setPromo(null);
+        setPayStep('invoice');
+        addLog(userName, `a réglé la commande ${num} (${fr(saved ? saved.total : totals.total)} Cu).`, 'ok');
+      } catch (e) {
+        toast(e.status, e.detail); // ex. 409 stock insuffisant, 404 code expiré
+      }
     }, 900);
 
   /* ---------- Dashboard ---------- */
   const restock = id => {
     update(id, p => ({ ...p, stock: p.stock + 10 }));
     addLog(userName, `a réapprovisionné « ${product(id).name} » (+10).`, 'ok');
-    productService.update(id, { stock: product(id).stock + 10 }).catch(() => {});
+    productService.update(id, { stock: product(id).stock + 10 }).catch(e => toast(e.status, e.detail));
   };
 
   const resetPrice = id => {
     update(id, p => ({ ...p, prev: p.price, price: p.base }));
-    productService.update(id, { price: product(id).base }).catch(() => {});
+    productService.update(id, { price: product(id).base }).catch(e => toast(e.status, e.detail));
   };
 
   const value = {

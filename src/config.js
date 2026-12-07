@@ -9,6 +9,15 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 const mockAuthEnv = import.meta.env.VITE_USE_MOCK_AUTH;
 export const USE_MOCK_AUTH = mockAuthEnv === undefined ? USE_MOCK : mockAuthEnv !== 'false';
 
+/** Interrupteur d'un domaine : suit VITE_USE_MOCK sauf si sa propre variable est définie */
+const flag = value => (value === undefined ? USE_MOCK : value !== 'false');
+
+/** Boutique (vitrine, likes, remises, commandes, factures) : issues #10 et #11 */
+export const USE_MOCK_SHOP = flag(import.meta.env.VITE_USE_MOCK_SHOP);
+
+/** Télégraphe (chat WebSocket) : issue #13 */
+export const USE_MOCK_CHAT = flag(import.meta.env.VITE_USE_MOCK_CHAT);
+
 /** Adresse de l'API REST (FastAPI) */
 // Vide par défaut : les appels passent par le proxy de Vite (voir vite.config.js).
 // À renseigner seulement si l'API est hébergée ailleurs (ex. https://api.mon-site.fr).

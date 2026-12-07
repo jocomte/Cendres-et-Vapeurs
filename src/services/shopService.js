@@ -3,7 +3,7 @@
    (noms de colonnes de database/mysql/schema.sql → objets du front).
    ★ = endpoint cité dans la maquette ; les autres sont à créer côté back. */
 import api from './api';
-import { USE_MOCK } from '../config';
+import { USE_MOCK_SHOP as USE_MOCK } from '../config'; // interrupteur de la boutique
 import { fake, fail } from './mock';
 import { PRODUCTS, PROMOS } from '../data/products';
 import { DEMO_ORDERS } from '../data/demo';
@@ -19,6 +19,7 @@ export const productService = {
     if (USE_MOCK) return fake(null, 0);
     return api.get(`/api/products/${id}`).then(toProduct);
   },
+  /** Réponse : { likes, liked } recalculés par la base */
   like(id, liked) {
     if (USE_MOCK) return fake({ ok: true }, 0);
     return liked ? api.post(`/api/products/${id}/like`) : api.delete(`/api/products/${id}/like`);
@@ -56,8 +57,17 @@ export const orderService = {
         discount_code: discountCode,
         payment_method: 'card_simulated'
       })
-      .then(toOrder);
+      .then(row => ({
+        ...toOrder(row),
+        sub: Number(row.subtotal),
+        disc: Number(row.discount_amount),
+        promoCode: row.discount_code,
+        // lignes de la facture, avec les prix réellement facturés par le serveur
+        lines: (row.lines ?? []).map(l => ({ id: String(l.product_id), name: l.name, price: Number(l.unit_price), qty: l.quantity }))
+      }));
   },
   /** ★ URL de la facture générée par le back (GET /api/orders/:num/invoice) */
-  invoicePath: num => `/api/orders/${num}/invoice`
+  invoicePath: num => `/api/orders/${num}/invoice`,
+  /** Lien de la facture serveur (le jeton passe dans l'URL : un lien ne peut pas envoyer d'en-tête) */
+  invoiceUrl: (num, token) => `/api/orders/${num}/invoice?token=${encodeURIComponent(token ?? '')}`
 };

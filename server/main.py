@@ -20,7 +20,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 
 import otp
+import shop
+import telegraph
 import users
+from security import LEVELS, require
 import hmac
 
 from config import (
@@ -53,6 +56,11 @@ MESSAGES = {
     "name": "nom requis (2 à 40 caractères).",
     "code": "code à 6 chiffres attendu.",
 }
+
+
+# Routes des autres modules : vitrine + commandes (#10, #11), télégraphe (#13)
+app.include_router(shop.router)
+app.include_router(telegraph.router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -250,32 +258,6 @@ def reset_password(body: ResetIn):
 
 
 # ---------- Gestion des rôles (dashboard) ----------
-LEVELS = {"invite": 0, "user": 1, "editor": 2, "admin": 3}
-
-
-def current_user(authorization: str = Header(default="")) -> dict:
-    """Lit le jeton JWT envoyé par le front (Authorization: Bearer ...)
-    puis relit le compte EN BASE : un rôle retiré prend effet tout de suite."""
-    token = authorization.removeprefix("Bearer ").strip()
-    try:
-        data = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-    except jwt.PyJWTError:
-        raise HTTPException(status_code=401, detail="session expirée, reconnectez-vous.") from None
-    user = users.find(data.get("sub", ""))
-    if not user:
-        raise HTTPException(status_code=401, detail="compte introuvable ou désactivé.")
-    return user
-
-
-def require(level: int):
-    """Dépendance FastAPI : refuse (403) si le rôle est trop bas."""
-    def check(user: dict = Depends(current_user)) -> dict:
-        if LEVELS.get(user["role"], 0) < level:
-            raise HTTPException(status_code=403, detail="accréditation insuffisante.")
-        return user
-    return check
-
-
 class RoleIn(BaseModel):
     role: str
 

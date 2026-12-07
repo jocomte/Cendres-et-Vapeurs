@@ -60,7 +60,7 @@ def find(email: str) -> dict | None:
         try:
             cursor.execute(
                 """
-                SELECT u.display_name AS name, u.email, u.password_hash, r.code AS role
+                SELECT u.id, u.display_name AS name, u.email, u.password_hash, r.code AS role
                 FROM users AS u
                 JOIN roles AS r ON r.id = u.role_id
                 WHERE u.email = %s AND u.is_active = TRUE

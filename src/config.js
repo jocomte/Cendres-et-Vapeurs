@@ -18,6 +18,12 @@ export const USE_MOCK_SHOP = flag(import.meta.env.VITE_USE_MOCK_SHOP);
 /** Télégraphe (chat WebSocket) : issue #13 */
 export const USE_MOCK_CHAT = flag(import.meta.env.VITE_USE_MOCK_CHAT);
 
+/** Moniteur d'air (WebSocket /ws/air, mesures générées en Python) : issue #14 */
+export const USE_MOCK_AIR = flag(import.meta.env.VITE_USE_MOCK_AIR);
+
+/** Colonie : bureau de poste (#16), journal (#17), planning et notes de quart */
+export const USE_MOCK_COLONY = flag(import.meta.env.VITE_USE_MOCK_COLONY);
+
 /** Adresse de l'API REST (FastAPI) */
 // Vide par défaut : les appels passent par le proxy de Vite (voir vite.config.js).
 // À renseigner seulement si l'API est hébergée ailleurs (ex. https://api.mon-site.fr).

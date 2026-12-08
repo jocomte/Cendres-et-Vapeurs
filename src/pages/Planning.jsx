@@ -33,7 +33,7 @@ export default function Planning() {
     if (!text) { toast(422, 'Une note vide ne sert à personne.'); return false; }
     try {
       const saved = await noteService.create({ day: d, shift, text, author: userName, authorEmail: email });
-      setNotes(list => [...list, saved]);
+      setNotes(list => [...list.filter(n => n.id !== saved.id), saved]); // même id = note du quart mise à jour
       addLog(userName, `a consigné une note du quart du ${shift} (${d} février).`);
       return true;
     } catch (e) {

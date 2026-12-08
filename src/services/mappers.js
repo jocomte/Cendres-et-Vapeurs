@@ -63,3 +63,30 @@ export const toUser = row => ({
     ? new Date(row.last_login_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
     : 'jamais'
 });
+
+/** colony_events → { jour: [codes] } (codes utilisés par data/planning.js) */
+const EVENT_CODE = { ravitaillement: 'rav', maintenance: 'mnt', couvre_feu: 'cvf', conseil: 'cns', alerte: 'alr', filtres: 'fil' };
+export const toEventsByDay = rows =>
+  rows.reduce((acc, row) => {
+    const day = Number(row.event_date.slice(8, 10));
+    (acc[day] ??= []).push(EVENT_CODE[row.event_type] ?? 'cns');
+    return acc;
+  }, {});
+
+/** shift_notes (+ auteur) → note du planning */
+export const toNote = row => ({
+  id: String(row.id),
+  day: Number(row.note_date.slice(8, 10)),
+  shift: row.shift,
+  author: row.author,
+  text: row.content
+});
+
+/** survivor_journal_logs → entrée du journal */
+export const toLog = row => ({
+  id: `l${row.id}`,
+  t: new Date(row.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+  who: row.actor_label,
+  text: row.message,
+  kind: row.kind
+});

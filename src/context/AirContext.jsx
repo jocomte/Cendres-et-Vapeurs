@@ -5,7 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import useInterval from '../hooks/useInterval';
 import useWebSocket from '../hooks/useWebSocket';
 import { useLogs } from './LogContext';
-import { USE_MOCK, WS_URL, SULFUR_THRESHOLD } from '../config';
+import { USE_MOCK_AIR as USE_MOCK, WS_URL, SULFUR_THRESHOLD } from '../config'; // interrupteur du moniteur
+import api from '../services/api';
+import { useUI } from './UIContext';
 
 const AirContext = createContext(null);
 const HISTORY = 48; // nombre de points sur la courbe
@@ -30,6 +32,8 @@ function airReducer(state, action) {
     }
     case 'set':
       return push(state, action.value, state.spikeN);
+    case 'init': // mode API : le serveur envoie l'historique complet à la connexion
+      return { ...state, sulfur: action.value, hist: action.hist.length ? action.hist : state.hist };
     case 'spike':
       return { ...state, spikeN: 5 };
     case 'vent':
@@ -47,8 +51,12 @@ export function AirProvider({ children }) {
   // Simulation locale toutes les 1,25 s
   useInterval(() => dispatch({ type: 'tick', noise: (Math.random() - 0.5) * 9 }), USE_MOCK ? 1250 : null);
 
-  // Flux réel du serveur Python : { "sulfur": 52.3 }
-  useWebSocket(`${WS_URL}/ws/air`, msg => dispatch({ type: 'set', value: msg.sulfur }), !USE_MOCK);
+  // Flux réel du serveur Python (random.gauss) : { "sulfur": 52.3, "alert": false }
+  useWebSocket(
+    `${WS_URL}/ws/air`,
+    msg => dispatch(msg.type === 'init' ? { type: 'init', value: msg.sulfur, hist: msg.hist } : { type: 'set', value: msg.sulfur }),
+    !USE_MOCK
+  );
 
   // Consigne PDF : modification dynamique du DOM → classe "alert" sur <body>
   useEffect(() => {
@@ -59,13 +67,23 @@ export function AirProvider({ children }) {
   const wasAlert = useRef(alert);
   useEffect(() => {
     if (alert === wasAlert.current) return;
+    if (!USE_MOCK) { wasAlert.current = alert; return; } // le serveur écrit déjà l'alerte dans le journal
     if (alert) addLog('Moniteur', `ALERTE ROUGE : soufre à ${Math.round(state.sulfur)} ppm.`, 'alert');
     else addLog('Moniteur', 'Retour à la normale, air respirable.', 'ok');
     wasAlert.current = alert;
   }, [alert, state.sulfur, addLog]);
 
-  const spike = useCallback(() => dispatch({ type: 'spike' }), []);
-  const vent = useCallback(() => dispatch({ type: 'vent' }), []);
+  const { toast } = useUI();
+  /* Mode API : l'éruption et la ventilation se passent sur le serveur,
+     donc TOUS les écrans connectés les voient en même temps. */
+  const spike = useCallback(() => {
+    if (USE_MOCK) return dispatch({ type: 'spike' });
+    return api.post('/api/air/spike').catch(e => toast(e.status, e.detail));
+  }, [toast]);
+  const vent = useCallback(() => {
+    if (USE_MOCK) return dispatch({ type: 'vent' });
+    return api.post('/api/air/vent').catch(e => toast(e.status, e.detail));
+  }, [toast]);
 
   const value = useMemo(
     () => ({ sulfur: state.sulfur, hist: state.hist, alert, spike, vent }),

@@ -31,7 +31,10 @@ def _bearer(authorization: str) -> str:
 
 def current_user(authorization: str = Header(default="")) -> dict:
     """Dépendance FastAPI : compte connecté obligatoire (sinon 401)."""
-    user = user_from_token(_bearer(authorization))
+    token = _bearer(authorization)
+    if not token:
+        raise HTTPException(status_code=401, detail="connexion requise pour cette action.")
+    user = user_from_token(token)
     if not user:
         raise HTTPException(status_code=401, detail="session expirée, reconnectez-vous.")
     return user

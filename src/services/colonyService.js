@@ -1,8 +1,9 @@
 /* Planning, notes de quart, utilisateurs, contact et journal.
    ★ = endpoint cité dans la maquette ; les autres sont des propositions à valider. */
 import api from './api';
-import { USE_MOCK, USE_MOCK_AUTH } from '../config';
-import { toUser } from './mappers';
+import { USE_MOCK_AUTH, USE_MOCK_COLONY as USE_MOCK } from '../config'; // interrupteur de la colonie
+import { toEventsByDay, toLog, toNote, toUser } from './mappers';
+import { MONTH } from '../data/planning';
 import { fake } from './mock';
 import { EVENTS } from '../data/planning';
 import { DEMO_NOTES, DEMO_USERS, DEMO_LOGS } from '../data/demo';
@@ -20,7 +21,7 @@ export const noteService = {
   /** ★ GET /api/notes */
   list() {
     if (USE_MOCK) return fake(readNotes(), 0);
-    return api.get('/api/notes');
+    return api.get('/api/notes', { params: { month: MONTH.key } }).then(rows => rows.map(toNote));
   },
   /** ★ POST /api/notes — le back lie la note à l'identifiant du citoyen (JWT) */
   create(note) {
@@ -29,14 +30,16 @@ export const noteService = {
       localStorage.setItem(NOTES_KEY, JSON.stringify([...readNotes(), saved])); // remplacé par POST /api/notes
       return fake(saved, 0);
     }
-    return api.post('/api/notes', note);
+    // Le back attend une vraie date ; il lie la note au citoyen grâce au jeton
+    const noteDate = `${MONTH.key}-${String(note.day).padStart(2, '0')}`;
+    return api.post('/api/notes', { note_date: noteDate, shift: note.shift, content: note.text }).then(toNote);
   }
 };
 
 export const eventService = {
   byMonth(month) {
     if (USE_MOCK) return fake(EVENTS, 0);
-    return api.get('/api/events', { params: { month } });
+    return api.get('/api/events', { params: { month } }).then(toEventsByDay);
   }
 };
 
@@ -72,6 +75,6 @@ export const logService = {
   /** ★ GET /api/logs */
   list() {
     if (USE_MOCK) return fake(DEMO_LOGS, 0);
-    return api.get('/api/logs');
+    return api.get('/api/logs').then(rows => rows.map(toLog));
   }
 };

@@ -19,6 +19,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 
+import air
+import colony
+import journal
 import otp
 import shop
 import telegraph
@@ -61,6 +64,9 @@ MESSAGES = {
 # Routes des autres modules : vitrine + commandes (#10, #11), télégraphe (#13)
 app.include_router(shop.router)
 app.include_router(telegraph.router)
+# Moniteur d'air (#14), bureau de poste (#16), journal (#17), planning
+app.include_router(air.router)
+app.include_router(colony.router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -124,6 +130,11 @@ def send_code(email: str, role: str, purpose: str = "login") -> dict:
 @app.get("/api/health")
 def health():
     return {"status": "ok", "mail_mode": MAIL_MODE}
+
+
+@app.on_event("startup")
+async def start_air_monitor():
+    air.start()  # boucle de mesures du soufre (random.gauss), diffusée sur /ws/air
 
 
 @app.on_event("startup")
@@ -201,6 +212,7 @@ def verify(body: VerifyIn):
         else user.get("name", email.split("@")[0])
     )
     users.touch_login(email)
+    journal.log(name, "a prouvé sa citoyenneté (2FA validée).", "ok", user.get("id"))
     now = int(time.time())
     token = jwt.encode(
         {"sub": email, "name": name, "role": challenge.role, "iat": now, "exp": now + JWT_MINUTES * 60},
@@ -281,4 +293,5 @@ def change_role(user_id: str, body: RoleIn, me: dict = Depends(require(3))):
     if ADMIN_EMAIL and target["email"] == ADMIN_EMAIL:
         raise HTTPException(status_code=403, detail="le compte administrateur principal est défini dans server/.env.")
     users.set_role(user_id, body.role)
+    journal.log(me["name"], f"a changé le rôle de {target['display_name']} en {body.role}.", "info", me["id"])
     return {"ok": True}

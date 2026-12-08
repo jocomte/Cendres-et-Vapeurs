@@ -44,7 +44,7 @@ export default function Poste() {
           <span className="lbl">Aperçu de l'e-mail formaté</span>
           <MailPreview form={form} />
           {sentId && (
-            <div role="status" className="sent">202 Accepted — missive {sentId} remise au relais SendGrid.</div>
+            <div role="status" className="sent">202 Accepted — missive {sentId} remise au relais SMTP.</div>
           )}
         </div>
       </div>

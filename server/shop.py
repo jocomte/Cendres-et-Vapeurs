@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+import journal
 from database import db
 from security import level_of, optional_user, require, user_from_token
 
@@ -109,6 +110,8 @@ def _set_like(product_id: int, user: dict, liked: bool) -> dict:
             cursor.execute("DELETE FROM product_likes WHERE user_id = %s AND product_id = %s", (user["id"], product_id))
         connection.commit()
         row = _product(cursor, product_id, user["id"])
+    if liked:
+        journal.log(user["name"], f"a voté pour « {row['name']} ».", "info", user["id"])
     return {"likes": row["likes"], "liked": row["liked"]}
 
 
@@ -128,12 +131,13 @@ class ProductPatch(BaseModel):
 
 
 @router.patch("/products/{product_id}")
-def update_product(product_id: int, body: ProductPatch, _: dict = Depends(require(2))):
+def update_product(product_id: int, body: ProductPatch, editor: dict = Depends(require(2))):
     """Éditeurs/admins : réapprovisionner (stock) ou fixer le cours (price)."""
     with db() as (connection, cursor):
         current = _product(cursor, product_id, None)
         if body.stock is not None:
             cursor.execute("UPDATE products SET stock = %s WHERE id = %s", (body.stock, product_id))
+            journal.log(editor["name"], f"a réapprovisionné « {current['name']} » (stock {body.stock}).", "ok", editor["id"])
         if body.price is not None:
             new = money(body.price)
             cursor.execute("UPDATE products SET previous_price = price, price = %s WHERE id = %s", (new, product_id))
@@ -255,6 +259,7 @@ def create_order(body: OrderIn, user: dict = Depends(require(1))):
         cursor.execute(ORDER_SELECT + " WHERE o.id = %s", (order_id,))
         order = cursor.fetchone()
         order["lines"] = _order_lines(cursor, order_id)
+    journal.log(user["name"], f"a réglé la commande {order['number']} ({order['total']} Cu).", "ok", user["id"])
     return order
 
 

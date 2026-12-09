@@ -12,6 +12,7 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - `.gitignore` commun : Python, Node/React/Angular, IDE, fichiers `.env` (#1).
 - `CONTRIBUTING.md` : convention SemVer, règles de branches et de commits (#1).
 - Ce `CHANGELOG.md`, reconstitué à partir de l'historique de toutes les branches (#1).
+- Lien vers la maquette Figma dans le README (#2).
 
 ### En cours sur les branches (pas encore fusionné dans `main`)
 

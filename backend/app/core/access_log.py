@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from app.core.config import get_settings
+from app.core.ratelimit import client_ip
 from app.db import session as db_session
 from app.models import AccessLog
 
@@ -45,6 +46,6 @@ async def access_log_middleware(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
     if get_settings().access_log_enabled and path.startswith("/api") and path not in SKIPPED_PATHS:
-        ip = request.client.host if request.client else None
+        ip = client_ip(request)  # IP réelle, même derrière le proxy de Vite
         await run_in_threadpool(_write, _user_id(request), ip, request.method, path, response.status_code)
     return response

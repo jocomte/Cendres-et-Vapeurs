@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit as rl
 from app.core.deps import require_role
 from app.core.roles import Role
 from app.db.session import get_db
@@ -96,6 +97,8 @@ def _promo(db: Session, promo_id: int) -> Discount:
 
 @router.post("/validate")
 def validate(body: ValidateIn, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    # Anti-devinette : 20 essais par compte toutes les 10 minutes (le code est revérifié au paiement)
+    rl.enforce(rl.PROMO_USER, str(user.id), "trop de codes essayés")
     discount = shop.find_valid_discount(db, body.code)
     if body.subtotal is not None:
         subtotal = shop.money(body.subtotal)

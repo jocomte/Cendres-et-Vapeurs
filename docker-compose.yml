@@ -1,35 +1,36 @@
 services:
   db:
     image: mysql:8.4
-    container_name: cendres-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: cendres_et_vapeurs
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-dev-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cendres_et_vapeurs}
+      MYSQL_USER: ${MYSQL_USER:-cendres_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-local-dev-app}
       TZ: Europe/Paris
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
     ports:
-      - "3306:3306"
+      # Base partagée sur le réseau local : les coéquipiers se connectent à <IP du PC hôte>:3307
+      - "${MYSQL_BIND:-0.0.0.0}:3307:3306"
     volumes:
       - db_data:/var/lib/mysql
       - ./database/mysql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/mysql/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "--silent"]
       interval: 5s
       retries: 20
 
   phpmyadmin:
     image: phpmyadmin:5.2
-    container_name: cendres-phpmyadmin
     restart: unless-stopped
     environment:
       PMA_HOST: db
       PMA_USER: root
-      PMA_PASSWORD: root
+      PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-dev-root}
       UPLOAD_LIMIT: 64M
     ports:
-      - "8080:80"
+      - "127.0.0.1:8090:80"
     depends_on:
       db:
         condition: service_healthy

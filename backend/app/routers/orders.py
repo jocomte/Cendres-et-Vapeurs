@@ -3,7 +3,7 @@
   POST /api/orders                     → valide le panier (remise + paiement simulé), 201 + commande
   GET  /api/orders                     → Utilisateur : ses commandes ; Éditeur+ : toutes (?scope=mine|all)
   GET  /api/orders/{ref}               → détail
-  GET  /api/orders/{ref}/invoice       → facture HTML imprimable
+  GET  /api/orders/{ref}/invoice       → facture HTML imprimable (?embed=true : intégrée au site)
   GET  /api/orders/{ref}/invoice.pdf   → facture PDF (téléchargement)
 
 {ref} = numéro de facture (FAC-2026-0001, utilisé par le front) ou identifiant numérique.
@@ -146,8 +146,10 @@ def _invoice_data(db: Session, user: User, ref: str):
 
 
 @router.get("/{ref}/invoice", response_class=HTMLResponse)
-def invoice_html(ref: str, user: User = Depends(_invoice_reader), db: Session = Depends(get_db)):
-    return HTMLResponse(invoice.build_html(*_invoice_data(db, user, ref)))
+def invoice_html(ref: str, embed: bool = Query(False), user: User = Depends(_invoice_reader),
+                 db: Session = Depends(get_db)):
+    """`?embed=true` : version intégrée dans la page Panier du site (sans fond ni bouton)."""
+    return HTMLResponse(invoice.build_html(*_invoice_data(db, user, ref), embed=embed))
 
 
 @router.get("/{ref}/invoice.pdf")

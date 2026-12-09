@@ -29,16 +29,29 @@ def _rows(lines):
     return [(p.name, i.quantity, i.unit_price, i.unit_price * i.quantity) for i, p in lines]
 
 
-def build_html(order, customer, lines, discount_code: str | None) -> str:
+def stamp_label(order) -> str | None:
+    """Tampon de la facture : PAYÉ (réglée ou livrée), EN ATTENTE (troc pas encore accepté)."""
+    return {"paid": "PAYÉ", "delivered": "PAYÉ", "pending": "EN ATTENTE"}.get(order.status)
+
+
+def build_html(order, customer, lines, discount_code: str | None, embed: bool = False) -> str:
+    """`embed` : version intégrée dans la page Panier du site (fond transparent, sans bouton)."""
     rows = "".join(
         f"<tr><td>{escape(n)}</td><td>{q}</td><td>{cu(u)}</td><td class='r'>{cu(t)}</td></tr>"
         for n, q, u, t in _rows(lines))
     remise = escape(discount_code) if discount_code else "(aucune)"
     number = escape(order.number or "")
+    label = stamp_label(order)
+    stamp = f'<div class="stamp" aria-hidden="true">{label}</div>' if label else ""
+    button = "" if embed else '<button onclick="print()">Imprimer / enregistrer en PDF</button>'
+    page_bg = "transparent" if embed else "#120F0C"
+    page_margin = "0 auto" if embed else "30px auto"
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture {number}</title>
 <style>
- body{{margin:0;background:#120F0C;font-family:'Courier New',monospace;color:#2A1F15}}
- .page{{max-width:760px;margin:30px auto;background:#F3EAD7;padding:44px;border-radius:4px}}
+ body{{margin:0;background:{page_bg};font-family:'Courier New',monospace;color:#2A1F15}}
+ .page{{position:relative;max-width:760px;margin:{page_margin};background:#F3EAD7;padding:44px;border-radius:4px}}
+ .stamp{{position:absolute;left:70px;bottom:96px;transform:rotate(-14deg);font:bold 40px 'Courier New',monospace;
+   letter-spacing:.12em;color:#a8261c;opacity:.7;border:4px double #a8261c;padding:2px 18px;border-radius:6px}}
  .head{{display:flex;justify-content:space-between;border-bottom:3px double #6e4220;padding-bottom:16px}}
  h1{{margin:0;font-size:26px;letter-spacing:3px}} table{{width:100%;border-collapse:collapse;margin-top:18px}}
  th{{text-align:left;font-size:11px;letter-spacing:2px;color:#5a4632;border-bottom:2px solid #6e4220;padding:8px}}
@@ -57,7 +70,7 @@ def build_html(order, customer, lines, discount_code: str | None) -> str:
  <span>Remise {remise}</span><span>−{cu(order.discount_amount)}</span>
  <span class="net">Net à payer</span><span class="net">{cu(order.total)}</span></div>
  <p class="foot">Réglé par jeton simulé — la Guilde ne rembourse pas les cendres.</p>
- <button onclick="print()">Imprimer / enregistrer en PDF</button></div></body></html>"""
+ {stamp}{button}</div></body></html>"""
 
 
 def build_pdf(order, customer, lines, discount_code: str | None) -> bytes:
@@ -86,5 +99,22 @@ def build_pdf(order, customer, lines, discount_code: str | None) -> bytes:
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("LINEABOVE", (2, -1), (-1, -1), 1, colors.black),
     ]))
     story.append(table)
-    doc.build(story)
+    label = stamp_label(order)
+
+    def draw_stamp(canvas, _doc):
+        if not label:
+            return
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#a8261c"))
+        canvas.setFillColor(colors.HexColor("#a8261c"))
+        canvas.setLineWidth(2)
+        canvas.translate(45 * mm, 60 * mm)
+        canvas.rotate(14)
+        canvas.setFont("Helvetica-Bold", 30)
+        width = canvas.stringWidth(label, "Helvetica-Bold", 30)
+        canvas.roundRect(-6 * mm, -4 * mm, width + 12 * mm, 16 * mm, 3 * mm)
+        canvas.drawString(0, 0, label)
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=draw_stamp)
     return buf.getvalue()

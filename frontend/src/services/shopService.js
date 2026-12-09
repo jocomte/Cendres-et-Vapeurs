@@ -68,6 +68,10 @@ export const orderService = {
   },
   /** ★ URL de la facture générée par le back (GET /api/orders/:num/invoice) */
   invoicePath: num => `/api/orders/${num}/invoice`,
+  /** Facture du serveur, version intégrée à la page Panier (HTML, avec le tampon PAYÉ) */
+  invoiceHtml: num => api.get(`/api/orders/${encodeURIComponent(num)}/invoice`, { params: { embed: true }, responseType: 'text' }),
+  /** Facture PDF du serveur (fichier à télécharger) */
+  invoicePdf: num => api.get(`/api/orders/${encodeURIComponent(num)}/invoice.pdf`, { responseType: 'blob' }),
   /** Lien de la facture serveur (le jeton passe dans l'URL : un lien ne peut pas envoyer d'en-tête) */
   invoiceUrl: (num, token) => `/api/orders/${num}/invoice?token=${encodeURIComponent(token ?? '')}`
 };

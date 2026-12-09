@@ -291,3 +291,14 @@ def test_access_log_records_api_requests_without_query_string(make_user, product
         ("GET", "/api/products", 200, uid),
         ("GET", "/api/orders/FAC-0/invoice", 401, None),
     ]
+
+
+def test_invoice_has_paid_stamp_and_embed_version(make_user, product):
+    uid = make_user()
+    number = client.post("/api/orders", json={"items": [{"product_id": product(), "quantity": 1}]},
+                         headers=hdr(uid)).json()["number"]
+    full = client.get(f"/api/orders/{number}/invoice", headers=hdr(uid)).text
+    embed = client.get(f"/api/orders/{number}/invoice?embed=true", headers=hdr(uid)).text
+    assert "PAYÉ" in full and "PAYÉ" in embed
+    assert "<button" in full and "<button" not in embed and "background:transparent" in embed
+    assert client.get(f"/api/orders/{number}/invoice.pdf", headers=hdr(uid)).content.startswith(b"%PDF")

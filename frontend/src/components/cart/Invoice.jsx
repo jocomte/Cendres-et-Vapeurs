@@ -1,23 +1,86 @@
-/* Facture imprimable (format HTML → « Imprimer / enregistrer en PDF ») */
+/* Facture affichée à la fin du tunnel d'achat.
+   - Mode API : c'est LA facture du serveur (GET /api/orders/:num/invoice?embed=true), affichée
+     dans la page, avec son tampon PAYÉ. Le navigateur ne calcule rien : il montre le document officiel.
+   - Mode simulé (pas de serveur) : facture construite à partir de la commande simulée. */
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { orderService } from '../../services/shopService';
-import { session } from '../../services/session';
 import { USE_MOCK_SHOP } from '../../config';
+import { useUI } from '../../context/UIContext';
 import { fr } from '../../utils/format';
 
-export default function Invoice({ invoice: inv }) {
+export default function Invoice({ invoice }) {
+  return USE_MOCK_SHOP ? <LocalInvoice invoice={invoice} /> : <ServerInvoice num={invoice.num} />;
+}
+
+function Actions({ onPrint, onPdf, busy }) {
+  return (
+    <div className="actions noprint invoice-actions">
+      <button type="button" className="btn" onClick={onPrint} disabled={busy}>Imprimer</button>
+      {onPdf && <button type="button" className="btn ghost" onClick={onPdf} disabled={busy}>Télécharger le PDF</button>}
+      <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>
+    </div>
+  );
+}
+
+/** Facture du serveur, intégrée dans la page (iframe isolée : ses styles ne débordent pas sur le site) */
+function ServerInvoice({ num }) {
+  const { toast } = useUI();
+  const frame = useRef(null);
+  const [html, setHtml] = useState(null);
+  const [height, setHeight] = useState(600);
+
+  useEffect(() => {
+    let alive = true;
+    orderService.invoiceHtml(num)
+      .then(doc => alive && setHtml(doc))
+      .catch(e => alive && toast(e.status, e.detail));
+    return () => { alive = false; };
+  }, [num, toast]);
+
+  // La hauteur suit le document : pas de barre de défilement dans la facture
+  const fit = () => {
+    const doc = frame.current?.contentDocument;
+    if (doc) setHeight(doc.documentElement.scrollHeight + 4);
+  };
+
+  const downloadPdf = async () => {
+    try {
+      const blob = await orderService.invoicePdf(num);
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: `${num}.pdf` });
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast(e.status, e.detail);
+    }
+  };
+
   return (
     <>
-      <div className="actions noprint invoice-actions">
-        <button type="button" className="btn" onClick={() => window.print()}>Imprimer / enregistrer en PDF</button>
-        {!USE_MOCK_SHOP && (
-          <a className="btn ghost link-btn" href={orderService.invoiceUrl(inv.num, session.token())} target="_blank" rel="noreferrer">
-            Facture du serveur (nouvel onglet)
-          </a>
-        )}
-        <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>
-      </div>
+      <Actions busy={!html} onPrint={() => frame.current?.contentWindow?.print()} onPdf={downloadPdf} />
+      {html
+        ? (
+          <iframe
+            ref={frame}
+            className="invoice-frame"
+            title={`Facture ${num}`}
+            srcDoc={html}
+            sandbox="allow-same-origin allow-modals"
+            onLoad={fit}
+            style={{ height }}
+          />
+        )
+        : <p className="muted" style={{ textAlign: 'center' }} role="status">Chargement de la facture {num}…</p>}
+    </>
+  );
+}
 
+/** Mode simulé : pas de serveur, la facture est construite à partir de la commande simulée */
+function LocalInvoice({ invoice: inv }) {
+  return (
+    <>
+      <Actions onPrint={() => window.print()} />
       <article className="invoice">
         <div className="stamp" aria-hidden="true">PAYÉ</div>
         <div className="invoice-head">
@@ -51,7 +114,7 @@ export default function Invoice({ invoice: inv }) {
           <strong className="net">Net à payer</strong><strong className="net">{fr(inv.total)} Cu</strong>
         </div>
         <p className="invoice-foot">
-          Réglé par jeton simulé. Généré par GET {orderService.invoicePath(inv.num)} — la Guilde ne rembourse pas les cendres.
+          Réglé par jeton simulé (mode démo, sans serveur) — la Guilde ne rembourse pas les cendres.
         </p>
       </article>
     </>

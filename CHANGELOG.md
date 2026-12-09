@@ -18,6 +18,7 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Journal d'accès : chaque requête `/api` est enregistrée dans `access_logs` (#6).
 - Création et retrait de produits par les éditeurs (`POST` et `DELETE /api/products`) (#18).
 - Application React 19 + Vite dans `frontend/`, reprise de la branche `mamadou` et branchée sur le backend fusionné (#7, #8).
+- Fin du tunnel d'achat : la facture du serveur s'affiche directement dans la page Panier, avec un tampon « PAYÉ » (ou « EN ATTENTE » pour un troc), et se télécharge en PDF sans ouvrir de nouvel onglet (#11).
 - Écran Planning de la branche `planning` : vraies dates, vue mois ou semaine, création, modification et suppression des éphémérides et des notes de quart, branché sur l'API (#12).
 
 ### Modifié

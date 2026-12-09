@@ -1,0 +1,130 @@
+/* =========================================================
+   Layout : décor, bandeau d'alerte, header, navigation,
+   footer, toast et loader
+   ========================================================= */
+
+/* Tout le contenu passe au-dessus du décor */
+.site-header, main.wrap, .site-footer, #alertBanner { position: relative; z-index: 1; }
+
+/* ---------- Décor d'ambiance ---------- */
+.atmosphere { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.steam {
+  position: absolute; bottom: -160px; width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, #efe6d214, transparent 65%); filter: blur(18px);
+  animation: steam 19s linear infinite;
+}
+@keyframes steam {
+  0%   { transform: translate(0, 0) scale(.6); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate(60px, -115vh) scale(1.8); opacity: 0; }
+}
+.ghost-gear { position: absolute; opacity: .035; }
+.ghost-gear-a { right: -170px; top: 120px; animation-duration: 90s; }
+.ghost-gear-b { left: -120px; bottom: -80px; animation-duration: 70s; }
+.ghost-gear circle { stroke: #F0C987; }
+
+/* Alerte rouge : halo rouge qui palpite sur les bords de l'écran */
+body.alert .atmosphere::after {
+  content: ''; position: absolute; inset: 0;
+  box-shadow: inset 0 0 180px 20px #ff2a1a55; animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* ---------- Bandeau d'alerte rouge (bandes de danger qui défilent) ---------- */
+#alertBanner {
+  color: #fff; padding: 10px 24px; display: flex; align-items: center; justify-content: center; gap: 12px;
+  font-weight: 600; text-align: center; flex-wrap: wrap; text-shadow: 0 1px 2px #000;
+  background: repeating-linear-gradient(-45deg, #8a1d16 0 18px, #6e140f 18px 36px);
+  background-size: 51px 51px; animation: hazard 1.2s linear infinite;
+  border-bottom: 2px solid #ff5a4a; box-shadow: 0 0 24px #ff2a1a66;
+}
+@keyframes hazard { to { background-position: 51px 0; } }
+.alert-dot { background: #FFD0C8; color: #FFD0C8; width: 12px; height: 12px; }
+
+/* ---------- En-tête ---------- */
+.site-header { background: linear-gradient(180deg, #17120e, var(--suie-2)); }
+/* Tuyau de cuivre sous l'en-tête (devient rouge en alerte) */
+.site-header::after { content: ''; display: block; height: 5px; background: var(--pipe); box-shadow: 0 3px 10px #000000b0; }
+.hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--texte); }
+.brand:hover { color: var(--texte); }
+.brand b {
+  display: block; font: 26px/1.1 var(--f-titre); letter-spacing: .08em;
+  background: linear-gradient(180deg, #fbf1dc, #d4a75a); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.brand small { font-size: 11px; letter-spacing: .18em; color: var(--texte-2); text-transform: uppercase; }
+.hdr-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hdr-quit { padding: 8px 14px; display: flex; align-items: center; gap: 8px; }
+
+/* Rail de navigation : collant en haut de l'écran sur ordinateur */
+.rail { background: #0e0b09e6; border-top: 1px solid #2f261e; backdrop-filter: blur(6px); }
+#nav { display: flex; gap: 6px; padding-top: 8px; padding-bottom: 8px; overflow-x: auto; scrollbar-width: thin; }
+
+.nav-btn {
+  min-height: 44px; padding: 8px 14px; border-radius: 4px; font: 500 13px var(--f-texte); cursor: pointer; white-space: nowrap;
+  display: flex; align-items: center; gap: 8px; background: transparent; color: var(--texte);
+  border: 2px solid var(--trait); text-decoration: none; position: relative; transition: border-color .15s, background .15s, color .15s;
+}
+.nav-btn svg { color: var(--laiton); transition: color .15s; }
+.nav-btn:hover { background: #2A221B; color: var(--laiton-clair); border-color: var(--trait-3); }
+.nav-btn[aria-current=page] {
+  background: var(--brass); color: #1A140E; border-color: #8a6230; text-shadow: 0 1px 0 #ffffff55;
+  box-shadow: inset 0 1px 0 #ffffff80, 0 0 16px #d4a75a40;
+}
+.nav-btn[aria-current=page] svg { color: #1A140E; }
+.nav-btn.locked { color: #9C8E78; border-style: dashed; }
+.nav-btn.locked svg { color: #9C8E78; }
+.badge {
+  background: var(--cuivre); color: var(--suie); border-radius: 10px; padding: 0 7px; font-size: 12px; font-weight: 600;
+  box-shadow: 0 0 10px #b8733399; animation: pop .3s ease-out;
+}
+.nav-btn[aria-current=page] .badge { background: #1A140E; color: var(--laiton-clair); }
+
+/* Pastille SO₂ et utilisateur */
+.so2 {
+  min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 2px solid var(--accent); background: var(--suie-2);
+  color: var(--texte); font: 600 13px var(--f-texte); cursor: pointer; display: flex; align-items: center; gap: 8px; text-decoration: none;
+  box-shadow: inset 0 2px 6px #000000b0, 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.so2:hover { color: var(--texte); }
+.so2-val { font-variant-numeric: tabular-nums; min-width: 2.2ch; text-align: right; }
+.who { font-size: 12px; padding: 8px 12px; border: 1px dashed var(--trait-3); border-radius: 4px; color: var(--texte-2); background: #0e0b0999; }
+.who strong { color: var(--laiton-clair); }
+
+/* ---------- Zone principale et pied de page ---------- */
+/* main.wrap (et pas seulement main) : sinon le padding de .wrap écrase ce padding vertical */
+main.wrap { padding-top: 32px; padding-bottom: 56px; min-height: 70vh; }
+main:focus { outline: none; }
+.site-footer { background: var(--suie-2); }
+.site-footer::before { content: ''; display: block; height: 3px; background: var(--pipe); opacity: .8; }
+.site-footer .wrap { padding-top: 14px; padding-bottom: 14px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 12px; color: var(--texte-2); }
+.last-log { color: var(--texte); }
+
+/* ---------- Toast (glisse depuis la droite) ---------- */
+#toast {
+  position: fixed; right: 24px; bottom: 24px; z-index: 60; background: var(--suie-2); border: 2px solid #FF5A4A; border-left-width: 6px;
+  border-radius: 4px; padding: 14px 18px; font: 13px var(--f-texte); color: #FFB4A8; max-width: 380px;
+  box-shadow: 0 10px 30px #000a, 0 0 24px #ff5a4a33; animation: toast-in .3s cubic-bezier(.2, .9, .3, 1.2);
+}
+@keyframes toast-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Loader plein écran ---------- */
+#loader {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: radial-gradient(circle at center, #1c1713ee, #0e0b09f5 60%); animation: fadein .15s ease-out;
+}
+#loader > span:last-child { font: 20px var(--f-titre); color: var(--laiton-clair); text-shadow: 0 0 18px #d4a75a66; }
+
+/* ---------- Responsive ---------- */
+@media (min-width: 900px) {
+  .site-header { position: sticky; top: -79px; z-index: 30; } /* seul le rail reste visible au défilement */
+}
+@media (max-width: 640px) {
+  .brand b { font-size: 21px; }
+  .who-name { display: none; } /* on garde seulement le rôle */
+  .hdr-quit span { display: none; } /* bouton icône seule (aria-label conservé) */
+  .site-footer .wrap { flex-direction: column; gap: 6px; }
+}
+
+@media print {
+  .site-header, .site-footer, #alertBanner, .atmosphere { display: none !important; }
+}

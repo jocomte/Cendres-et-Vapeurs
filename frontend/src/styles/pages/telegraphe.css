@@ -1,0 +1,22 @@
+/* Télégraphe */
+.ws-status { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ws-status.on { color: var(--ok); }
+.ws-status.off { color: var(--hausse); }
+.ws-status .dot { background: currentColor; }
+
+.chat { display: flex; flex-direction: column; height: 520px; padding: 0; }
+#chatLog { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 72%; padding: 10px 14px; border-radius: 6px; align-self: flex-start; background: var(--suie-2); border: 1px solid var(--trait); }
+.msg.me { align-self: flex-end; background: #3a2a1a; border-color: var(--cuivre); }
+.msg small { display: block; font-size: 11px; letter-spacing: .08em; color: var(--texte-2); margin-bottom: 3px; }
+.msg.me small { color: var(--laiton-clair); }
+.chat-form { display: flex; gap: 10px; padding: 14px; border-top: 2px solid var(--trait); }
+
+@media (max-width: 640px) { .msg { max-width: 90%; } }
+
+/* ---------- Finitions ---------- */
+#chatLog { background: repeating-linear-gradient(0deg, transparent 0 31px, #ffffff05 31px 32px); }
+.msg { animation: pop .25s ease-out both; box-shadow: 0 4px 12px #00000066; position: relative; }
+.msg.me { background: linear-gradient(160deg, #4a3220, #2e2116); }
+.ws-status.on .dot { animation: pulse 2s ease-in-out infinite; }
+.chat-form { background: #0e0b0980; }

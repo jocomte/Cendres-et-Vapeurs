@@ -1,0 +1,202 @@
+/* =========================================================
+   CENDRES & VAPEUR — thème « Cuivre & Suie »
+   Styles GLOBAUX : variables, fond, panneaux rivetés, boutons
+   en laiton, champs, utilitaires et animations.
+   Styles du layout → layout.css ; d'une page → styles/pages/.
+   ========================================================= */
+
+:root {
+  --suie: #120F0C; --suie-2: #0E0B09; --plaque: #1C1713; --plaque-2: #241D17;
+  --trait: #3a2e24; --trait-2: #5a4632; --trait-3: #6e5a44;
+  --texte: #EFE6D2; --texte-2: #C9B89A;
+  --cuivre: #B87333; --laiton: #D4A75A; --laiton-clair: #F0C987;
+  --hausse: #F0A04B; --baisse: #8FC1EE; --ok: #8FCB7A; --danger: #FF6A5A;
+  --accent: var(--cuivre);
+  --f-titre: 'Special Elite', monospace;
+  --f-texte: 'IBM Plex Mono', monospace;
+
+  /* Métal de la bordure des plaques (cuivre brossé) */
+  --plate-border: repeating-linear-gradient(118deg, #6e4220 0 2px, #b87333 2px 5px, #e3a96b 5px 7px, #8a5530 7px 10px);
+  /* Tuyau de cuivre (header / footer) */
+  --pipe: linear-gradient(180deg, #f0c38a, #b87333 35%, #6e4220 75%, #3a2210);
+  /* Tête de rivet : reflet, corps, ombre */
+  --rivet: #f3c98f 0 1.2px, #b87333 2.2px, #4a2a12 3.2px, transparent 3.9px;
+  /* Laiton poli des boutons */
+  --brass: linear-gradient(180deg, #f6d79c 0%, #d4a75a 48%, #b8863f 100%);
+  --glow: 0 0 22px #d4a75a40;
+}
+
+/* Mode « Alerte rouge » (classe posée sur <body> par AirContext) */
+body.alert {
+  --accent: #FF5A4A;
+  --plate-border: repeating-linear-gradient(118deg, #5a1410 0 2px, #d8443a 2px 5px, #ff7a6a 5px 7px, #7a1c16 7px 10px);
+  --pipe: linear-gradient(180deg, #ff9a8a, #d8443a 35%, #7a1c16 75%, #3a0a08);
+  --rivet: #ffb3a6 0 1.2px, #d8443a 2.2px, #4a0f0a 3.2px, transparent 3.9px;
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+html { scrollbar-color: var(--cuivre) var(--suie-2); }
+html, body { margin: 0; color: var(--texte); font: 15px/1.5 var(--f-texte); }
+/* Le pied de page reste collé en bas, même sur une page courte */
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+#root > main { flex: 1; width: 100%; }
+
+/* Fond : halo cuivré en haut, grain de suie, vignettage sur les bords */
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1100px 520px at 50% -180px, #b8733326, transparent 70%),
+    radial-gradient(ellipse at center, transparent 55%, #000000a0 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .7 0 0 0 0 .5 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    var(--suie);
+  background-attachment: fixed;
+}
+
+h1, h2, h3 { font-family: var(--f-titre); font-weight: 400; letter-spacing: .02em; margin: 0; }
+/* Titres principaux gravés dans le laiton */
+main h1 {
+  background: linear-gradient(180deg, #fbf1dc 10%, #e9cf9c 55%, #c99a55 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 18px #b8733340);
+}
+a { color: var(--laiton); transition: color .15s; }
+a:hover { color: var(--laiton-clair); }
+:focus-visible { outline: 3px solid var(--laiton-clair); outline-offset: 3px; }
+::selection { background: var(--cuivre); color: #1A140E; }
+
+/* Barre de défilement en cuivre (Chrome / Edge) */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--suie-2); }
+::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #6e4220, #b87333, #6e4220); border-radius: 6px; border: 3px solid var(--suie-2); }
+
+/* ---------- Utilitaires ---------- */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* visible seulement pour les lecteurs d'écran */
+.hidden { display: none !important; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+.muted { color: var(--texte-2); }
+.small { font-size: 13px; }
+.tiny { font-size: 12px; }
+.m0 { margin: 0; }
+.err { margin: 0; color: #FF8A7A; font-size: 13px; padding-left: 10px; border-left: 3px solid #FF5A4A; }
+.row { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+.col { display: flex; flex-direction: column; gap: 14px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.grow { flex: 1; }
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.ok { color: var(--ok); }
+.chip { border: 1px solid var(--trait-2); padding: 4px 10px; border-radius: 3px; font-size: 12px; color: var(--texte-2); background: #0e0b0980; }
+.kicker { margin: 0 0 6px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--cuivre); display: flex; align-items: center; gap: 10px; }
+.kicker::before { content: ''; width: 28px; height: 2px; background: currentColor; box-shadow: 0 0 8px currentColor; flex: none; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; box-shadow: 0 0 8px currentColor; }
+.scroll { overflow-x: auto; }
+.page-title { font-size: clamp(30px, 4vw, 40px); margin-bottom: 18px; }
+.head .page-title { margin-bottom: 0; }
+.notice { margin: 0 0 18px; padding: 10px 14px; border: 1px dashed var(--trait-3); border-radius: 4px; font-size: 13px; background: #0e0b0999; }
+.link-btn { text-decoration: none; display: flex; align-items: center; justify-content: center; }
+
+/* ---------- Plaques en cuivre brossé, rivetées ----------
+   Plusieurs fonds superposés :
+   - 4 dégradés radiaux = les 4 rivets dans les coins ;
+   - un dégradé vertical = la tôle (plus claire en haut, comme éclairée) ;
+   - le dernier, en border-box, n'apparaît que dans la bordure transparente
+     → effet de métal strié. */
+.plate {
+  border: 2px solid transparent; border-radius: 6px;
+  background:
+    radial-gradient(circle at 10px 10px, var(--rivet)) padding-box,
+    radial-gradient(circle at calc(100% - 10px) 10px, var(--rivet)) padding-box,
+    radial-gradient(circle at 10px calc(100% - 10px), var(--rivet)) padding-box,
+    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--rivet)) padding-box,
+    linear-gradient(180deg, #241d17 0%, var(--plaque) 38%, #17120e 100%) padding-box,
+    var(--plate-border) border-box;
+  box-shadow:
+    inset 0 1px 0 #ffffff14,         /* reflet sur l'arête du haut */
+    inset 0 0 0 1px #00000080,
+    inset 0 -18px 30px -18px #000000a0,
+    0 10px 28px #00000080;
+}
+
+/* ---------- Boutons en laiton poli ---------- */
+.btn {
+  font: 600 14px var(--f-texte); min-height: 44px; padding: 10px 18px; border-radius: 4px;
+  border: 2px solid #8a6230; background: var(--brass); color: #1A140E; cursor: pointer;
+  text-shadow: 0 1px 0 #ffffff55;
+  box-shadow: inset 0 1px 0 #ffffff80, inset 0 -2px 0 #00000033, 0 2px 0 #000000a0;
+  transition: transform .15s, box-shadow .15s, filter .15s, border-color .15s, color .15s;
+}
+.btn:hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: inset 0 1px 0 #ffffff80, inset 0 -2px 0 #00000033, 0 3px 0 #000000a0, var(--glow); }
+.btn:active { transform: translateY(1px); box-shadow: inset 0 2px 5px #00000066, 0 1px 0 #000000a0; }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; filter: grayscale(.4); box-shadow: none; }
+
+.ghost {
+  background: linear-gradient(180deg, #2a221b, #17120e); color: var(--texte); border-color: var(--trait-3); text-shadow: none;
+  box-shadow: inset 0 1px 0 #ffffff12, 0 2px 0 #000000a0;
+}
+.ghost:hover { border-color: var(--cuivre); color: var(--laiton-clair); filter: none; }
+.btn.sm { min-height: 36px; padding: 4px 12px; }
+.on {
+  background: var(--brass) !important; color: #1A140E !important; border-color: #8a6230 !important;
+  text-shadow: 0 1px 0 #ffffff55;
+}
+
+/* ---------- Champs de formulaire (creusés dans la plaque) ---------- */
+.fld {
+  font: 15px var(--f-texte); width: 100%; min-height: 44px; padding: 10px 12px;
+  background: var(--suie-2); color: var(--texte); border: 2px solid var(--trait-2); border-radius: 4px;
+  box-shadow: inset 0 2px 6px #000000b0; transition: border-color .15s, box-shadow .15s;
+}
+.fld::placeholder { color: #8a7a62; }
+.fld:hover { border-color: var(--trait-3); }
+.fld:focus { border-color: var(--laiton); outline: none; box-shadow: inset 0 2px 6px #000000b0, 0 0 0 3px #d4a75a33, var(--glow); }
+.fld:disabled, .fld[readonly] { color: var(--texte-2); }
+select.fld { cursor: pointer; }
+.lbl { display: block; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-2); margin-bottom: 6px; }
+
+/* ---------- Tables ---------- */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tbl th { text-align: left; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--texte-2); padding: 10px; border-bottom: 2px solid var(--trait-2); }
+.tbl td { padding: 10px; border-bottom: 1px solid #2f261e; vertical-align: middle; }
+.tbl tbody tr { transition: background .15s; }
+.tbl tbody tr:hover { background: #d4a75a0d; }
+
+/* ---------- Animations ---------- */
+@keyframes spin   { to { transform: rotate(360deg); } }
+@keyframes spinr  { to { transform: rotate(-360deg); } }
+@keyframes pulse  { 50% { opacity: .5; } }
+@keyframes rise   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop    { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.gear  { animation: spin 7s linear infinite; }
+.gear2 { animation: spinr 5s linear infinite; }
+.fast .gear  { animation-duration: 1.1s; }
+.fast .gear2 { animation-duration: .8s; }
+.blink { animation: pulse 1s steps(2) infinite; }
+.gear-pair { position: relative; display: inline-block; flex: none; }
+.gear-pair svg { position: absolute; filter: drop-shadow(0 0 6px #d4a75a40); }
+
+/* Entrée de page : le contenu monte doucement, les blocs arrivent en cascade */
+.page-enter { animation: rise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.stagger > * { animation: pop .4s cubic-bezier(.2, .8, .2, 1) both; }
+.stagger > :nth-child(2) { animation-delay: .04s; }
+.stagger > :nth-child(3) { animation-delay: .08s; }
+.stagger > :nth-child(4) { animation-delay: .12s; }
+.stagger > :nth-child(5) { animation-delay: .16s; }
+.stagger > :nth-child(6) { animation-delay: .2s; }
+.stagger > :nth-child(7) { animation-delay: .24s; }
+.stagger > :nth-child(n+8) { animation-delay: .28s; }
+
+/* Accessibilité : on coupe les animations si l'utilisateur le demande */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .gear, .gear2, .blink { animation: none !important; }
+}
+
+/* Impression (facture) */
+@media print {
+  .noprint { display: none !important; }
+  body { background: #fff; }
+}

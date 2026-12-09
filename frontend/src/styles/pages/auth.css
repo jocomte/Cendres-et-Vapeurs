@@ -1,0 +1,38 @@
+/* Connexion et 2FA */
+.login { gap: 32px; align-items: stretch; padding-top: 24px; }
+.login-intro { flex: 1 1 420px; justify-content: center; gap: 18px; }
+.login-title { font-size: clamp(38px, 5vw, 56px); line-height: 1.02; }
+.login-text { max-width: 520px; }
+.login-form { flex: 1 1 380px; max-width: 480px; padding: 32px; gap: 16px; }
+.form-title { font-size: 26px; }
+
+.otp { display: flex; justify-content: center; padding-top: 32px; }
+.otp-form { width: 100%; max-width: 560px; padding: 36px; gap: 18px; }
+.otp-title { font-size: 32px; }
+.otp-mail { color: var(--texte); }
+.mailtrap { border: 1px dashed var(--cuivre); padding: 14px; border-radius: 4px; background: var(--suie-2); font-size: 13px; }
+.mailtrap .lbl { font-size: 11px; }
+.otp-code { color: var(--laiton-clair); font-size: 18px; letter-spacing: .2em; }
+.otp-input { font-size: 24px; letter-spacing: .5em; text-align: center; }
+
+/* ---------- Finitions ---------- */
+.login-intro { position: relative; }
+.login-intro > :not(.login-gear) { position: relative; } /* le texte passe devant l'engrenage */
+.login-gear { position: absolute; left: -150px; top: 50%; margin-top: -230px; opacity: .06; animation-duration: 40s; pointer-events: none; }
+.caret { color: var(--laiton); -webkit-text-fill-color: var(--laiton); animation: pulse 1s steps(2) infinite; margin-left: 4px; }
+.login-form, .otp-form { position: relative; }
+/* Petite plaque « étape » façon étiquette rivetée */
+.form-title, .otp-title { padding-bottom: 12px; border-bottom: 1px dashed var(--trait-2); }
+.otp-input { letter-spacing: .6em; caret-color: var(--laiton); }
+.otp-input:focus { box-shadow: inset 0 2px 6px #000000b0, 0 0 0 3px #d4a75a33, 0 0 30px #d4a75a40; }
+.mailtrap { position: relative; box-shadow: inset 0 2px 8px #000000b0; }
+.mailtrap::before { content: '✉'; position: absolute; right: 14px; top: 10px; color: var(--cuivre); font-size: 18px; }
+.resend { align-self: center; background: none; border: 0; padding: 6px; font: 13px var(--f-texte); color: var(--laiton); text-decoration: underline; cursor: pointer; }
+.resend:hover:not(:disabled) { color: var(--laiton-clair); }
+.resend:disabled { color: #8a7a62; text-decoration: none; cursor: default; }
+.center-text { text-align: center; }
+.rules { list-style: none; margin: -4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #c98a7a; }
+.rules li { display: flex; align-items: center; gap: 6px; transition: color .2s; }
+.rules li.ok { color: var(--ok); }
+.forgot { display: inline-block; margin-top: 8px; font-size: 13px; }
+.choice { display: flex; gap: 8px; flex-wrap: wrap; }

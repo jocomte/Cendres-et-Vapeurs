@@ -1,0 +1,11 @@
+/* Journal */
+.log { list-style: none; margin: 0; padding: 10px 20px; }
+.log li { display: flex; gap: 14px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid #2f261e; flex-wrap: wrap; }
+.log-time { font-size: 12px; min-width: 48px; }
+.log-who { min-width: 120px; color: var(--laiton-clair); }
+.log-text { flex: 1; min-width: 200px; }
+
+/* ---------- Finitions ---------- */
+.log li { transition: background .15s; padding-left: 8px; padding-right: 8px; margin: 0 -8px; border-radius: 3px; }
+.log li:hover { background: #d4a75a0a; }
+.log-time { font-variant-numeric: tabular-nums; }

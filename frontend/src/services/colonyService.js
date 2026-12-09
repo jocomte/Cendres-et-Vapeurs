@@ -113,6 +113,14 @@ export const userService = {
       return fake({ ok: true }, 0);
     }
     return api.patch(`/api/users/${id}/role`, { role });
+  },
+  /** Administrateur. Réponse : { mode: 'deleted' | 'anonymized' } (anonymisé s'il a des commandes) */
+  remove(id) {
+    if (USE_MOCK_AUTH) {
+      mockUsers = mockUsers.filter(u => u.id !== id);
+      return fake({ ok: true, mode: 'deleted' }, 0);
+    }
+    return api.delete(`/api/users/${id}`);
   }
 };
 

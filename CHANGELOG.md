@@ -17,6 +17,8 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Backend FastAPI unique dans `backend/`, fusion des backends des branches `ilija` et `mamad` et de l'écriture du planning de la branche `planning`. Socle d'Ilija (SQLAlchemy, Alembic, tests) avec le contrat d'API attendu par le front React. Détail des choix dans `backend/README.md` (#4, #5, #6, #10 à #17).
 - Journal d'accès : chaque requête `/api` est enregistrée dans `access_logs` (#6).
 - Création et retrait de produits par les éditeurs (`POST` et `DELETE /api/products`) (#18).
+- Application React 19 + Vite dans `frontend/`, reprise de la branche `mamadou` et branchée sur le backend fusionné (#7, #8).
+- Écran Planning de la branche `planning` : vraies dates, vue mois ou semaine, création, modification et suppression des éphémérides et des notes de quart, branché sur l'API (#12).
 
 ### Modifié
 - `docker-compose.yml` : base sur le port 3307 (partageable sur le réseau local), compte applicatif `cendres_app`, mots de passe configurables par `.env`, phpMyAdmin sur `127.0.0.1:8090` (#3).

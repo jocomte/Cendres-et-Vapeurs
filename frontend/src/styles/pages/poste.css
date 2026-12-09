@@ -1,0 +1,20 @@
+/* Bureau de poste */
+.contact-form { flex: 1 1 420px; padding: 24px; }
+.preview-col { flex: 1 1 420px; gap: 10px; }
+.mail-preview { background: #F3EAD7; color: #2A1F15; border-radius: 4px; padding: 22px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.mail-preview hr { border: 0; border-top: 1px dashed #8a5530; width: 100%; }
+.mail-body { white-space: pre-line; min-height: 80px; }
+.sent { padding: 12px; border: 2px solid var(--ok); border-radius: 4px; font-size: 13px; color: var(--ok); }
+
+/* ---------- Finitions ---------- */
+.mail-preview {
+  position: relative; box-shadow: 0 10px 26px #00000088;
+  background: radial-gradient(ellipse at 15% 0%, #fffaf0, transparent 60%), #F3EAD7;
+}
+/* Timbre postal dans le coin */
+.mail-preview::after {
+  content: 'CU 2'; position: absolute; right: 16px; top: 16px; width: 54px; height: 62px;
+  display: grid; place-items: center; font: 13px var(--f-titre); color: #6e4220;
+  border: 2px dashed #b87333; background: #ead9b5; transform: rotate(4deg);
+}
+.sent { animation: pop .3s ease-out; box-shadow: 0 0 18px #8fcb7a33; background: #8fcb7a0d; }

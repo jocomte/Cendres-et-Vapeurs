@@ -279,7 +279,7 @@ def _proposed_barter(db: Session, order: Order) -> BarterTransaction | None:
                                                      BarterTransaction.status == "proposed"))
 
 
-def cancel_order(db: Session, order: Order) -> None:
+def _cancel(db: Session, order: Order) -> None:
     """Annulation : le stock revient en réserve, le code promo est rendu, un troc en attente est refusé.
     Ne valide pas la transaction (l'appelant commit)."""
     for line, _ in order_lines(db, order):
@@ -302,7 +302,7 @@ def set_order_status(db: Session, order: Order, status: str) -> Order:
         raise HTTPException(409, f"passage de « {order.status} » à « {status} » impossible.")
     try:
         if status == "cancelled":
-            cancel_order(db, order)
+            _cancel(db, order)
         else:  # delivered
             order.status, order.delivered_at = "delivered", utcnow()
         db.commit()
@@ -323,7 +323,7 @@ def decide_barter(db: Session, barter: BarterTransaction, accept: bool) -> Barte
             barter.status, barter.decided_at = "accepted", utcnow()
             order.status, order.paid_at = "paid", utcnow()
         else:
-            cancel_order(db, order)  # passe aussi le troc en « refused »
+            _cancel(db, order)  # passe aussi le troc en « refused »
         db.commit()
     except Exception:
         db.rollback()

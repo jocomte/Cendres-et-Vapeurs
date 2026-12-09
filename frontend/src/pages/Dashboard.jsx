@@ -44,23 +44,11 @@ export default function Dashboard() {
   };
 
   // Recettes : seulement l'encaissé (les trocs en attente et les annulations ne comptent pas)
-  const removeUser = async user => {
-    if (!window.confirm(`Supprimer le compte de ${user.name} ? S'il a passé des commandes, il sera anonymisé et ses factures conservées.`)) return;
-    try {
-      const res = await userService.remove(user.id);
-      setUsers(list => list.filter(u => u.id !== user.id));
-      addLog(userName, `a radié le citoyen ${user.name} des registres.`);
-      if (res?.mode === 'anonymized') toast(200, `${user.name} avait des commandes : compte anonymisé et désactivé, factures conservées.`);
-    } catch (e) {
-      toast(e.status, e.detail);
-    }
-  };
-
   const revenue = orders.filter(o => o.state === 'paid' || o.state === 'delivered').reduce((a, o) => a + o.total, 0);
   const pending = orders.filter(o => o.state === 'pending').length;
 
   const modules = [
-    { key: 'users', label: 'Utilisateurs', render: () => <UsersPanel users={users} isAdmin={isAdmin} onRoleChange={changeRole} onRemove={removeUser} myEmail={email} /> },
+    { key: 'users', label: 'Utilisateurs', render: () => <UsersPanel users={users} isAdmin={isAdmin} onRoleChange={changeRole} myEmail={email} /> },
     { key: 'products', label: 'Produits', render: () => <ProductsPanel /> },
     { key: 'promos', label: 'Remises', render: () => <PromosPanel /> },
     { key: 'orders', label: 'Commandes', render: () => <OrdersPanel /> },

@@ -26,7 +26,6 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Dashboard, onglet Troc : liste des propositions et décision. Accepter passe la commande en payée, refuser l'annule (`/api/barters`) (#18).
 - Paiement par troc dans le tunnel d'achat : le citoyen propose un objet, une quantité et une valeur estimée ; la commande reste en attente jusqu'à la décision (#11, #18).
 - Panier, sous-onglet « Mes commandes » : historique du citoyen connecté avec sa facture (#11).
-- Dashboard, onglet Utilisateurs : un administrateur peut supprimer un compte (`DELETE /api/users/{id}`). Un compte qui a passé des commandes est anonymisé et désactivé plutôt qu'effacé, pour garder les factures ; ses trocs en attente sont annulés (#18).
 
 ### Modifié
 - `docker-compose.yml` : base sur le port 3307 (partageable sur le réseau local), compte applicatif `cendres_app`, mots de passe configurables par `.env`, phpMyAdmin sur `127.0.0.1:8090` (#3).

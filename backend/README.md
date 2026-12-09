@@ -156,7 +156,6 @@ Tous les montants sont **recalculés côté serveur** ; le front n'envoie que id
 |---|---|---|
 | `GET /api/users` | Éditeur | comptes actifs : `id, display_name, email, role, two_factor_enabled, last_login_at` |
 | `PATCH /api/users/{id}/role` | Administrateur | `{role}` — 403 sur soi-même ou sur l'admin de `.env`, 422 rôle inconnu |
-| `DELETE /api/users/{id}` | Administrateur | `{mode: deleted\|anonymized}` — compte effacé, ou anonymisé et désactivé s'il a des commandes (factures conservées, trocs en attente annulés) ; 403 sur soi-même ou sur l'admin de `.env` |
 
 ## Temps réel (WebSocket)
 | Canal | Rôle | Messages |

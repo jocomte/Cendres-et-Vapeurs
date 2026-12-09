@@ -88,4 +88,4 @@
 .pay-methods { display: flex; gap: 18px; flex-wrap: wrap; border: 0; margin: 0; padding: 0; }
 .pay-methods legend { width: 100%; }
 .pay-method { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
-.pay-method input { accent-color: var(--laiton); width: 18px; height: 18px; }
+.pay-method input { width: 18px; height: 18px; }

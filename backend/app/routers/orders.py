@@ -1,0 +1,158 @@
+"""Commandes et factures (#11).
+
+  POST /api/orders                     → valide le panier (remise + paiement simulé), 201 + commande
+  GET  /api/orders                     → Utilisateur : ses commandes ; Éditeur+ : toutes (?scope=mine|all)
+  GET  /api/orders/{ref}               → détail
+  GET  /api/orders/{ref}/invoice       → facture HTML imprimable
+  GET  /api/orders/{ref}/invoice.pdf   → facture PDF (téléchargement)
+
+{ref} = numéro de facture (FAC-2026-0001, utilisé par le front) ou identifiant numérique.
+Pour les factures, le jeton peut passer en en-tête OU dans l'URL (?token=…) : un simple lien
+ne peut pas envoyer d'en-tête Authorization.
+Une commande n'est visible que par son client ou un éditeur/administrateur (sinon 404 : on ne
+révèle pas l'existence d'une commande d'autrui).
+"""
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user_optional, require_role, user_from_token
+from app.core.roles import Role, role_of
+from app.core.security import BEARER
+from app.db.session import get_db
+from app.models import Discount, Order, User
+from app.services import invoice, journal, shop
+
+router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+
+class CartLine(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: int = Field(ge=1, le=shop.MAX_QTY_PER_LINE)
+
+
+class CardIn(BaseModel):
+    number: str = Field(max_length=25)
+    exp: str | None = Field(default=None, max_length=7)
+    cvc: str | None = Field(default=None, max_length=4)
+
+
+class BarterIn(BaseModel):
+    offered_item: str = Field(min_length=1, max_length=255)
+    offered_quantity: int = Field(default=1, ge=1, le=9999)
+    estimated_value: float = Field(ge=0, le=1_000_000)
+
+
+class CheckoutIn(BaseModel):
+    payment_method: str = Field(default="card_simulated", pattern=r"^(card_simulated|barter)$")
+    # Code promo : `discount_code` (front React) ou `code` (alias) ; sinon celui déjà appliqué au panier
+    discount_code: str | None = Field(default=None, max_length=50)
+    code: str | None = Field(default=None, max_length=50)
+    items: list[CartLine] | None = Field(default=None, max_length=50)  # sinon : le panier serveur (/api/cart)
+    card: CardIn | None = None
+    barter: BarterIn | None = None
+
+    @model_validator(mode="after")
+    def _one_code(self):
+        self.discount_code = (self.discount_code or self.code or "").strip() or None
+        return self
+
+
+def order_out(db: Session, order: Order) -> dict:
+    """Commande au format du front (mappers.js → toOrder) : `items` = nombre d'articles,
+    `client` = nom du client, `lines` = lignes réellement facturées."""
+    lines = [{"product_id": p.id, "name": p.name, "category": p.category, "quantity": i.quantity,
+              "unit_price": float(i.unit_price), "line_total": float(i.unit_price * i.quantity)}
+             for i, p in shop.order_lines(db, order)]
+    customer = db.get(User, order.user_id)
+    discount = db.get(Discount, order.discount_id) if order.discount_id else None
+    count = sum(line["quantity"] for line in lines)
+    return {"id": order.id, "number": order.number, "status": order.status, "payment_method": order.payment_method,
+            "created_at": order.created_at, "paid_at": order.paid_at,
+            "client": customer.display_name if customer else "Citoyen effacé",
+            "client_email": customer.email if customer else None,
+            "items": count, "item_count": count, "lines": lines,
+            "subtotal": float(order.subtotal), "discount_code": discount.code if discount else None,
+            "discount_amount": float(order.discount_amount), "total": float(order.total)}
+
+
+def _find_order(db: Session, ref: str) -> Order | None:
+    if ref.isdigit():
+        return db.get(Order, int(ref))
+    return db.scalar(select(Order).where(Order.number == ref))
+
+
+def _visible_order(db: Session, user: User, ref: str) -> Order:
+    order = _find_order(db, ref)
+    if order is None or order.status == "cart" or (order.user_id != user.id and role_of(user) < Role.EDITOR):
+        raise HTTPException(404, "commande introuvable.")
+    return order
+
+
+@router.post("", status_code=201)
+def create_order(body: CheckoutIn, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    items = None
+    if body.items:
+        merged: dict[int, int] = {}
+        for line in body.items:  # fusionne les doublons (même produit envoyé deux fois)
+            merged[line.product_id] = merged.get(line.product_id, 0) + line.quantity
+        items = list(merged.items())
+    order = shop.checkout(db, user, body.payment_method, body.discount_code, items,
+                          body.card.model_dump() if body.card else None,
+                          body.barter.model_dump() if body.barter else None)
+    verb = "a réglé" if order.status == "paid" else "a proposé un troc pour"
+    journal.log(user.display_name, f"{verb} la commande {order.number} ({order.total} Cu).", "ok", user.id)
+    return order_out(db, order)
+
+
+@router.get("")
+def list_orders(scope: str | None = Query(None, pattern=r"^(mine|all)$"),
+                user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    """Sans `scope` : toutes les commandes pour un éditeur/admin (dashboard), les siennes sinon."""
+    staff = role_of(user) >= Role.EDITOR
+    if scope == "all" and not staff:
+        raise HTTPException(403, "Réservé aux éditeurs et administrateurs.")
+    query = select(Order).where(Order.status != "cart").order_by(Order.created_at.desc(), Order.id.desc())
+    if scope == "mine" or not staff:
+        query = query.where(Order.user_id == user.id)
+    return [order_out(db, o) for o in db.scalars(query)]
+
+
+@router.get("/{ref}")
+def get_order(ref: str, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    return order_out(db, _visible_order(db, user, ref))
+
+
+def _invoice_reader(token: str | None = Query(default=None),
+                    header_user: User | None = Depends(get_current_user_optional),
+                    db: Session = Depends(get_db)) -> User:
+    user = header_user or user_from_token(db, token)
+    if user is None:
+        raise HTTPException(401, "session expirée, reconnectez-vous.", headers=BEARER)
+    if role_of(user) < Role.USER:
+        raise HTTPException(403, "Accréditation Utilisateur requise.")
+    return user
+
+
+def _invoice_data(db: Session, user: User, ref: str):
+    order = _visible_order(db, user, ref)
+    if order.status == "cancelled":
+        raise HTTPException(409, "aucune facture pour une commande annulée.")
+    customer = db.get(User, order.user_id)
+    discount = db.get(Discount, order.discount_id) if order.discount_id else None
+    return order, customer, shop.order_lines(db, order), discount.code if discount else None
+
+
+@router.get("/{ref}/invoice", response_class=HTMLResponse)
+def invoice_html(ref: str, user: User = Depends(_invoice_reader), db: Session = Depends(get_db)):
+    return HTMLResponse(invoice.build_html(*_invoice_data(db, user, ref)))
+
+
+@router.get("/{ref}/invoice.pdf")
+def invoice_pdf(ref: str, user: User = Depends(_invoice_reader), db: Session = Depends(get_db)):
+    order, *rest = _invoice_data(db, user, ref)
+    pdf = invoice.build_pdf(order, *rest)
+    return Response(pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{order.number}.pdf"'})

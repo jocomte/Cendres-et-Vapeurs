@@ -1,0 +1,176 @@
+# Cendres & Vapeur — API
+
+API FastAPI branchée sur la base **MySQL** de l'équipe (`database/mysql/schema.sql`) et
+compatible avec le **front React** de la branche `mamadou` (mêmes routes et mêmes noms de champs :
+`src/services/*.js` et `mappers.js` fonctionnent sans modification).
+
+## D'où vient ce backend
+C'est la **fusion des deux backends de l'équipe**, en gardant les points forts de chacun :
+
+| Partie | Origine | Pourquoi |
+|---|---|---|
+| Architecture (`app/core`, `app/models`, SQLAlchemy 2, pydantic-settings, Alembic, pytest) | `ilija` | code structuré, testable sans MySQL |
+| Erreurs `{status, detail}`, RBAC relu en base à chaque requête, codes 2FA hachés **en base** | `ilija` | survivent à un redémarrage, plusieurs workers possibles |
+| Panier serveur, paiement simulé (Luhn, carte refusée), troc, facture **PDF** | `ilija` | |
+| Contrat du front (noms de champs, routes), récupération de compte, gestion des rôles | `mamad` | le front React l'utilise déjà |
+| Bourse du cuivre (consultation +1 à 4 %, achat +4 %, dérive vers le cours de base) | `mamad` | consigne du sujet |
+| Télégraphe et moniteur d'air (WebSocket), bureau de poste, journal des survivants, facture HTML au style du site | `mamad` | |
+| Écriture du planning (éphémérides et notes : création, modification, suppression) | `planning` | |
+| Journal d'accès `access_logs` (#6), création et retrait de produits (#18) | nouveau | manquaient dans les deux |
+
+Quand les deux versions ne concordaient pas, voici ce qui a été retenu :
+- **Jeton JWT** : `sub` = id utilisateur (Ilija). Le front ne lit que `exp`, donc rien ne change pour lui.
+- **Commandes** : la réponse contient les champs des deux (`items` = nombre d'articles comme chez mamad,
+  `lines` = détail des lignes). Le code promo s'envoie en `discount_code` (front) ou `code`.
+- **Qui voit toutes les commandes** : éditeurs et administrateurs (mamad, pour le dashboard) ;
+  un utilisateur ne voit que les siennes.
+- **Factures** : `{ref}` = numéro `FAC-…` (front) ou id ; jeton en en-tête **ou** dans l'URL (`?token=`).
+- **Planning** : réponses au format de mamad (`event_type`, `event_date`, `note_date`…), lues par le front ;
+  en entrée, les noms de la branche planning (`type`, `date`, `time`) sont aussi acceptés.
+- **Codes 2FA** : un code de connexion ne peut pas servir à réinitialiser un mot de passe, et inversement.
+
+## Démarrage
+```bash
+# 1. Base MySQL (à la racine du projet) : schéma + données de démo chargés au 1er lancement
+docker compose up -d          # MySQL sur 127.0.0.1:3307, phpMyAdmin sur http://localhost:8090
+
+# 2. API (dans backend/)
+python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env          # Windows : copy .env.example .env
+uvicorn app.main:app --reload --port 8000     # ou : start-server.bat (Windows)
+```
+- Swagger : http://localhost:8000/docs — Santé : http://localhost:8000/health (ou `/api/health`)
+- Front React : `VITE_USE_MOCK=false` dans son `.env` ; le proxy Vite envoie `/api` et `/ws` vers le port 8000.
+
+Sans `SMTP_USER` dans `.env`, aucun e-mail n'est envoyé : **le code 2FA s'affiche dans le terminal
+d'uvicorn** (mode `console`). Pour de vrais e-mails Gmail : mot de passe d'application dans `SMTP_PASSWORD`.
+
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` (facultatifs) : ce compte est créé ou promu administrateur au démarrage.
+
+## Schéma et migrations
+Le schéma de référence est `database/mysql/schema.sql` (tables, contraintes, triggers, procédure
+`enforce_min_role`). Les modèles SQLAlchemy de `app/models/` en sont le miroir exact.
+Alembic part d'une révision « baseline » vide :
+```bash
+alembic stamp head                                  # une fois, sur une base créée par docker
+alembic revision --autogenerate -m "description"    # pour les évolutions suivantes
+```
+
+## Authentification (contrat partagé avec le front)
+| Endpoint | Corps | Réponse |
+|---|---|---|
+| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — 409 adresse déjà prise, 422 mot de passe faible |
+| `POST /api/auth/login` | `{email, password}` | 202 `{sent, expires_in, mode}` — 401 identique que l'adresse existe ou non |
+| `POST /api/auth/resend` | `{email}` | 202 — 404 aucune connexion en cours, 429 moins de 30 s depuis le dernier envoi |
+| `POST /api/auth/verify-2fa` | `{email, code}` | 200 `{token, role, name}` — 401 code faux/expiré, 429 après 5 essais |
+| `GET /api/auth/me` | jeton `Bearer` | profil du citoyen connecté |
+| `POST /api/auth/login-code` | `{email}` | 202 — connexion sans mot de passe, le code se valide sur `/verify-2fa` |
+| `POST /api/auth/forgot-password` | `{email}` | 202 — code de réinitialisation (même réponse si l'adresse est inconnue) |
+| `POST /api/auth/reset-password` | `{email, code, password}` | 200 `{ok}` — 401 code faux, 422 mot de passe faible |
+
+- Mots de passe : 8 caractères min., une lettre et un chiffre. Nouveaux comptes hachés en
+  `scrypt$sel$empreinte` (même format que `server/users.py`) ; les comptes du seed (bcrypt) sont acceptés.
+- Codes 2FA : 6 chiffres tirés avec `secrets`, stockés **hachés** (HMAC-SHA256) dans `two_factor_sessions`,
+  valables 5 min, 5 essais, un seul code valable à la fois, consommé à l'usage.
+- Jeton JWT (HS256, 2 h) : `sub` = id utilisateur. Le rôle et le nom qu'il contient sont informatifs :
+  **le rôle est relu en base à chaque requête**.
+
+## Tests
+```bash
+pytest
+```
+Les tests utilisent une base SQLite en mémoire et capturent les e-mails : ni MySQL ni SMTP requis.
+
+## Format d'erreur (toutes les routes)
+`{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle
+quelle par le front (`src/services/api.js`).
+
+## Contrôle d'accès (RBAC)
+Quatre niveaux, ceux de la table `roles` : Invité 0 < Utilisateur 1 < Éditeur 2 < Administrateur 3.
+Chaque route déclare son rôle minimal :
+
+```python
+from app.core.deps import require_role
+from app.core.roles import Role
+
+@router.post("/api/products", status_code=201)
+def create_product(data: ProductIn, user = Depends(require_role(Role.EDITOR))):
+    ...
+```
+- Pas de jeton sur une route protégée : **401**. Jeton valide mais rôle insuffisant : **403**.
+- Un compte rétrogradé ou désactivé perd ses droits immédiatement.
+
+### Qui peut quoi
+| Rôle minimal | Actions |
+|---|---|
+| Invité | consulter produits, planning, notes, journal, moniteur ; envoyer le formulaire de contact |
+| Utilisateur | aimer un produit, valider un code promo, commander, voir ses factures, écrire ses notes de quart, déclencher une éruption / ventiler |
+| Éditeur | créer, modifier, retirer des produits ; planning ; télégraphe de l'ombre ; voir toutes les commandes et la liste des citoyens |
+| Administrateur | changer les rôles ; modifier ou supprimer la note de n'importe qui |
+
+## Vitrine, votes et bourse du cuivre (#10)
+| Endpoint | Rôle | Réponse |
+|---|---|---|
+| `GET /api/products` | Invité | produits actifs triés par `likes` décroissants, avec `liked` (mon vote) ; l'offre fait dériver 2 cours au plus toutes les 4 s |
+| `GET /api/products/{id}` | Invité | détail ; **la consultation fait monter le cours de 1 à 4 %** — 404 inconnu ou retiré |
+| `POST /api/products/{id}/like` · `DELETE …/like` | Utilisateur | produit à jour (`likes`, `liked`) |
+| `POST /api/products` | Éditeur | `{name, category, description?, base_price, stock?}` → 201 — 409 nom déjà pris |
+| `PATCH /api/products/{id}` | Éditeur | `stock`, `price` (cours fixé à la main), `base_price`, `name`, `category`, `description` |
+| `DELETE /api/products/{id}` | Éditeur | 204 — retiré de la vitrine (archivé : les factures passées restent intactes) |
+
+Chaque variation volontaire du cours est inscrite dans `price_history` (`view`, `purchase`, `manual`, `init`).
+
+## Panier, remises, commandes, factures (#11)
+Tous les montants sont **recalculés côté serveur** ; le front n'envoie que ids, quantités et code.
+| Endpoint | Corps | Réponse |
+|---|---|---|
+| `GET /api/cart` | | panier : `items`, `subtotal`, `discount`, `discount_amount`, `total` |
+| `POST /api/cart/items` | `{product_id, quantity}` | 201 + panier (quantités additionnées) — 404 produit, 409 stock |
+| `PATCH /api/cart/items/{product_id}` | `{quantity}` (0 = retire) | panier |
+| `DELETE /api/cart/items/{product_id}` · `DELETE /api/cart` | | panier |
+| `POST /api/promos/validate` | `{code, subtotal?}` | `{code, discount_type, value, discount_amount, total…}` sans rien consommer — 404 inconnu, 400 expiré/inactif/épuisé |
+| `POST /api/cart/discount` · `DELETE /api/cart/discount` | `{code}` | panier avec remise |
+| `POST /api/orders` | `{items?, discount_code?, payment_method?, card?, barter?}` | 201 commande : `number`, `client`, `items` (nb d'articles), `lines`, `subtotal`, `discount_code`, `discount_amount`, `total`, `status` |
+| `GET /api/orders` | `?scope=mine\|all` | Utilisateur : ses commandes ; Éditeur+ : toutes par défaut |
+| `GET /api/orders/{ref}` | | détail (client ou Éditeur+, sinon 404) |
+| `GET /api/orders/{ref}/invoice` | `?token=` possible | facture **HTML** imprimable, au style du site |
+| `GET /api/orders/{ref}/invoice.pdf` | `?token=` possible | facture **PDF** (téléchargement) |
+
+- La commande est validée en **une transaction** : stock décrémenté, remise consommée, prix figés dans
+  `order_items`, cours de chaque produit acheté +4 %. Un échec (stock pris entre-temps, code épuisé,
+  paiement refusé) annule tout.
+- Paiement simulé : aucune donnée de carte stockée. Sans `card`, accepté ; numéro invalide → 422 ;
+  `4000 0000 0000 0002` → 402 (refus). `payment_method: "barter"` + `barter{offered_item,…}` → commande `pending`.
+
+## Gestion des citoyens
+| Endpoint | Rôle | Réponse |
+|---|---|---|
+| `GET /api/users` | Éditeur | comptes actifs : `id, display_name, email, role, two_factor_enabled, last_login_at` |
+| `PATCH /api/users/{id}/role` | Administrateur | `{role}` — 403 sur soi-même ou sur l'admin de `.env`, 422 rôle inconnu |
+
+## Temps réel (WebSocket)
+| Canal | Rôle | Messages |
+|---|---|---|
+| `WS /ws/telegraphe?token=<JWT>` | Éditeur | envoi `{content}` ; reçu par tous : `{id, content, created_at, display_name, role_label}`. Fermeture **4401** (jeton) ou **4403** (rôle), rôle revérifié à chaque envoi |
+| `GET /api/telegraphe/messages` | Éditeur | les 100 derniers messages |
+| `WS /ws/air` | Invité | `{type: "init", hist[48], …}` puis `{sulfur, alert, threshold}` toutes les 1,25 s (mesures `random.gauss` côté Python) |
+| `POST /api/air/spike` · `POST /api/air/vent` | Utilisateur | simule une éruption / ventile ; l'Alerte Rouge (> 75 ppm) est inscrite au journal |
+
+## Colonie
+| Endpoint | Rôle | Réponse |
+|---|---|---|
+| `GET /api/events?month=AAAA-MM` | Invité | `{id, event_type, title, event_date, event_time, created_by}` |
+| `POST /api/events` · `PUT /api/events/{id}` | Éditeur | `{event_type\|type, event_date\|date, event_time?\|time?, title?}` (titre et heure par défaut selon le type) |
+| `DELETE /api/events/{id}` | Éditeur | 204 |
+| `GET /api/notes?month=AAAA-MM` | Invité | `{id, user_id, note_date, shift, content, author, updated_at, mine}` |
+| `POST /api/notes` | Utilisateur | `{note_date\|date, shift: matin\|soir, content}` — un 2ᵉ envoi sur le même quart **remplace** la note |
+| `PUT /api/notes/{id}` · `DELETE /api/notes/{id}` | auteur ou Administrateur | note à jour / 204 — 403 sinon |
+| `POST /api/contact` | Invité | `{name, mail, subj, msg}` → 202 `{id}` ; e-mail vers `CONTACT_TO` (Reply-To = l'expéditeur) ; 1 envoi / 30 s par IP |
+| `GET /api/logs?limit=60` | Invité | journal des survivants : `{id, actor_label, message, kind, created_at}` |
+
+Le **journal des survivants** est écrit par le serveur au moment où les actions ont lieu (2FA validée,
+vote, commande, réapprovisionnement, changement de rôle, note, missive, alerte du moniteur…).
+Le **journal d'accès** (`access_logs`) garde une ligne par requête `/api` : utilisateur, IP, méthode,
+chemin (sans la chaîne de requête, qui peut contenir un jeton), code de réponse.
+Désactivable avec `ACCESS_LOG_ENABLED=false`.

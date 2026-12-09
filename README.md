@@ -15,7 +15,30 @@ Maquette Figma : https://www.figma.com/design/hHW24hvI6zxiHCWoUSrcXH/Cendres-et-
 | [`frontend/`](frontend/) | Application web (React + Vite) |
 | [`database/`](database/) | Schéma SQL, données de seed, migrations |
 
-La base MySQL de développement se lance avec `docker compose up -d`.
+## Base de données
+
+La base MySQL de développement se lance avec Docker :
+
+```bash
+docker compose up -d
+```
+
+| Service | Adresse | Identifiants par défaut |
+|---|---|---|
+| MySQL 8.4 | `localhost:3307`, base `cendres_et_vapeurs` | `cendres_app` / `local-dev-app` (root : `local-dev-root`) |
+| phpMyAdmin | http://localhost:8090 | connexion automatique en root |
+
+Les identifiants se changent dans un fichier `.env` à la racine (`MYSQL_ROOT_PASSWORD`, `MYSQL_USER`,
+`MYSQL_PASSWORD`, `MYSQL_DATABASE`). Ils sont réservés au développement.
+
+Le schéma ([`database/mysql/schema.sql`](database/mysql/schema.sql)) et les données de démonstration
+([`database/mysql/seed.sql`](database/mysql/seed.sql)) sont chargés **uniquement à la première création**
+de la base. Pour repartir d'une base neuve : `docker compose down -v` puis `docker compose up -d`
+(efface toutes les données). `schema.sql` commence par des `DROP TABLE` : ne l'exécutez pas à la main
+sur une base qui contient des données.
+
+Par défaut, le port 3307 est ouvert sur le réseau local pour que l'équipe puisse partager une base.
+Pour le limiter à votre PC, ajoutez `MYSQL_BIND=127.0.0.1` dans le `.env`.
 
 ## Contribuer
 

@@ -13,17 +13,17 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - `CONTRIBUTING.md` : convention SemVer, règles de branches et de commits (#1).
 - Ce `CHANGELOG.md`, reconstitué à partir de l'historique de toutes les branches (#1).
 - Lien vers la maquette Figma dans le README (#2).
+- Schéma MySQL normalisé du cahier des charges (15 tables, clés étrangères, contraintes, index) et données de seed, dans `database/mysql/` (#3).
+
+### Modifié
+- `docker-compose.yml` : base sur le port 3307 (partageable sur le réseau local), compte applicatif `cendres_app`, mots de passe configurables par `.env`, phpMyAdmin sur `127.0.0.1:8090` (#3).
 
 ### En cours sur les branches (pas encore fusionné dans `main`)
 
 Ces travaux existent sur GitHub mais ne sont pas encore dans `main`.
 Ils seront déplacés dans une section de version au moment de leur fusion.
 
-**Base de données** — branche `pierre`
-- Schéma MySQL complet du cahier des charges et données de seed (#3) — 2026-12-01.
-- Base MySQL 8.4 et phpMyAdmin via Docker — 2026-12-01.
-
-**Application React** — branche `mamad`
+**Application React** — branche `mamadou`
 - Application React 19 + Vite issue de la maquette HTML : vitrine, panier, planning, moniteur, télégraphe, bureau de poste, journal, dashboard, avec un mode simulé sans serveur (#7, #8) — 2026-11-30.
 - Inscription, connexion et code 2FA envoyé par e-mail (SMTP), comptes stockés en MySQL (#6, #9) — 2026-12-01.
 - Récupération de compte : mot de passe oublié, réinitialisation, connexion par code — 2026-12-04.

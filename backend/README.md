@@ -130,12 +130,20 @@ Tous les montants sont **recalculés côté serveur** ; le front n'envoie que id
 | `PATCH /api/cart/items/{product_id}` | `{quantity}` (0 = retire) | panier |
 | `DELETE /api/cart/items/{product_id}` · `DELETE /api/cart` | | panier |
 | `POST /api/promos/validate` | `{code, subtotal?}` | `{code, discount_type, value, discount_amount, total…}` sans rien consommer — 404 inconnu, 400 expiré/inactif/épuisé |
+| `GET /api/promos` *(Éditeur+)* | | codes avec `used_count` et `state` (`active`, `inactive`, `upcoming`, `expired`, `exhausted`) |
+| `POST /api/promos` *(Éditeur+)* | `{code, discount_type, value, valid_from?, valid_until?, max_uses?}` | 201 — 409 code déjà pris, 422 pourcentage > 100 ou dates inversées |
+| `PATCH /api/promos/{id}` *(Éditeur+)* | champs facultatifs, dont `is_active` | code mis à jour |
+| `DELETE /api/promos/{id}` *(Éditeur+)* | | 204 — 409 si le code figure sur une facture (le désactiver à la place) |
 | `POST /api/cart/discount` · `DELETE /api/cart/discount` | `{code}` | panier avec remise |
 | `POST /api/orders` | `{items?, discount_code?, payment_method?, card?, barter?}` | 201 commande : `number`, `client`, `items` (nb d'articles), `lines`, `subtotal`, `discount_code`, `discount_amount`, `total`, `status` |
 | `GET /api/orders` | `?scope=mine\|all` | Utilisateur : ses commandes ; Éditeur+ : toutes par défaut |
 | `GET /api/orders/{ref}` | | détail (client ou Éditeur+, sinon 404) |
 | `GET /api/orders/{ref}/invoice` | `?token=` possible | facture **HTML** imprimable, au style du site |
 | `GET /api/orders/{ref}/invoice.pdf` | `?token=` possible | facture **PDF** (téléchargement) |
+| `PATCH /api/orders/{ref}/status` *(Éditeur+)* | `{status: delivered\|cancelled}` | payée → livrée / annulée, en attente → annulée ; l'annulation rend le stock et le code promo — 409 transition impossible |
+| `GET /api/barters` *(Éditeur+)* | `?status=proposed\|accepted\|refused` | propositions de troc avec `client`, `order_number`, `order_total` |
+| `POST /api/barters/{id}/accept` *(Éditeur+)* | | la commande passe en `paid` — 409 si déjà tranché |
+| `POST /api/barters/{id}/refuse` *(Éditeur+)* | | la commande est annulée (stock et code rendus) |
 
 - La commande est validée en **une transaction** : stock décrémenté, remise consommée, prix figés dans
   `order_items`, cours de chaque produit acheté +4 %. Un échec (stock pris entre-temps, code épuisé,

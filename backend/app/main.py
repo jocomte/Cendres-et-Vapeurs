@@ -18,7 +18,7 @@ from app.core.access_log import access_log_middleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.db.session import SessionLocal
-from app.routers import air, auth, cart, colony, health, orders, products, promos, telegraph, users
+from app.routers import air, auth, barters, cart, colony, health, orders, products, promos, telegraph, users
 from app.services import accounts
 
 logger = logging.getLogger("cendres")
@@ -55,5 +55,5 @@ app.add_middleware(
 )
 
 register_error_handlers(app)
-for module in (health, auth, users, products, cart, promos, orders, telegraph, air, colony):
+for module in (health, auth, users, products, cart, promos, orders, barters, telegraph, air, colony):
     app.include_router(module.router)

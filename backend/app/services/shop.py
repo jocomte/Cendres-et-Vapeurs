@@ -267,3 +267,66 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
         raise
     db.refresh(cart)
     return cart
+
+
+# ----------------------------------------------------------------------------- suivi des commandes (dashboard)
+# Transitions autorisées depuis le dashboard. pending → paid passe UNIQUEMENT par l'acceptation du troc.
+ORDER_TRANSITIONS = {"pending": {"cancelled"}, "paid": {"delivered", "cancelled"}}
+
+
+def _proposed_barter(db: Session, order: Order) -> BarterTransaction | None:
+    return db.scalar(select(BarterTransaction).where(BarterTransaction.order_id == order.id,
+                                                     BarterTransaction.status == "proposed"))
+
+
+def _cancel(db: Session, order: Order) -> None:
+    """Annulation : le stock revient en réserve, le code promo est rendu, un troc en attente est refusé.
+    Ne valide pas la transaction (l'appelant commit)."""
+    for line, _ in order_lines(db, order):
+        db.execute(update(Product).where(Product.id == line.product_id).values(stock=Product.stock + line.quantity))
+    if order.discount_id:
+        db.execute(update(Discount).where(Discount.id == order.discount_id, Discount.used_count > 0)
+                   .values(used_count=Discount.used_count - 1))
+    barter = _proposed_barter(db, order)
+    if barter is not None:
+        barter.status, barter.decided_at = "refused", utcnow()
+    order.status = "cancelled"
+
+
+def set_order_status(db: Session, order: Order, status: str) -> Order:
+    if status == order.status:
+        return order
+    if status not in ORDER_TRANSITIONS.get(order.status, set()):
+        if order.status == "pending" and status == "paid":
+            raise HTTPException(409, "commande réglée par troc : acceptez ou refusez le troc.")
+        raise HTTPException(409, f"passage de « {order.status} » à « {status} » impossible.")
+    try:
+        if status == "cancelled":
+            _cancel(db, order)
+        else:  # delivered
+            order.status, order.delivered_at = "delivered", utcnow()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(order)
+    return order
+
+
+def decide_barter(db: Session, barter: BarterTransaction, accept: bool) -> BarterTransaction:
+    """Accepter : la commande passe en « payée ». Refuser : elle est annulée (stock et code rendus)."""
+    order = db.get(Order, barter.order_id) if barter.order_id else None
+    if barter.status != "proposed" or order is None or order.status != "pending":
+        raise HTTPException(409, "ce troc a déjà été traité.")
+    try:
+        if accept:
+            barter.status, barter.decided_at = "accepted", utcnow()
+            order.status, order.paid_at = "paid", utcnow()
+        else:
+            _cancel(db, order)  # passe aussi le troc en « refused »
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(barter)
+    return barter

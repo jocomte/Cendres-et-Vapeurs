@@ -1,0 +1,65 @@
+# Changelog
+
+Toutes les évolutions notables du projet sont consignées ici.
+
+Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## [Non publié]
+
+### Ajouté
+- Arborescence du dépôt : dossiers `backend/`, `frontend/` et `database/` (#1).
+- `.gitignore` commun : Python, Node/React/Angular, IDE, fichiers `.env` (#1).
+- `CONTRIBUTING.md` : convention SemVer, règles de branches et de commits (#1).
+- Ce `CHANGELOG.md`, reconstitué à partir de l'historique de toutes les branches (#1).
+
+### En cours sur les branches (pas encore fusionné dans `main`)
+
+Ces travaux existent sur GitHub mais ne sont pas encore dans `main`.
+Ils seront déplacés dans une section de version au moment de leur fusion.
+
+**Base de données** — branche `pierre`
+- Schéma MySQL complet du cahier des charges et données de seed (#3) — 2026-12-01.
+- Base MySQL 8.4 et phpMyAdmin via Docker — 2026-12-01.
+
+**Application React** — branche `mamad`
+- Application React 19 + Vite issue de la maquette HTML : vitrine, panier, planning, moniteur, télégraphe, bureau de poste, journal, dashboard, avec un mode simulé sans serveur (#7, #8) — 2026-11-30.
+- Inscription, connexion et code 2FA envoyé par e-mail (SMTP), comptes stockés en MySQL (#6, #9) — 2026-12-01.
+- Récupération de compte : mot de passe oublié, réinitialisation, connexion par code — 2026-12-04.
+- Vitrine, likes, codes promo, commandes et facture HTML reliés à l'API ; fluctuation des prix enregistrée dans `price_history` ; télégraphe de l'ombre en WebSocket, réservé aux éditeurs et administrateurs (#10, #11, #13, #15) — 2026-12-07.
+- Moniteur de toxicité en temps réel (WebSocket) avec Alerte Rouge, journal des survivants et formulaire de contact par e-mail (#14, #16, #17) — 2026-12-08.
+
+**Planning** — branche `planning`
+- Éphémérides et notes de quart (matin / soir) enregistrées en SQL, avec création, modification et suppression (#12) — 2026-12-04.
+
+**Backend FastAPI** — branche `ilija`
+- Backend aligné sur la base MySQL et sur l'authentification 2FA de la branche `mamad` — 2026-12-03.
+- Tunnel d'achat, panier côté serveur, gestion des remises et factures PDF (#11) — 2026-12-04.
+- Vitrine dynamique et votes « Pression Populaire » (#10) — 2026-12-07.
+
+## [0.3.0] — 2026-12-01
+
+### Ajouté
+- Hiérarchie des 4 rôles (Invité, Utilisateur, Éditeur, Administrateur), authentification JWT et tests de contrôle d'accès (#5).
+
+## [0.2.0] — 2026-12-01
+
+### Ajouté
+- Modèles de données SQL, migrations Alembic et données de seed (#3).
+
+## [0.1.0] — 2026-12-01
+
+### Ajouté
+- Socle de l'API REST FastAPI : erreurs renvoyées en JSON, CORS, route de santé (#4).
+- Fichier `docker-compose.yml` (#1).
+- README initial (#1).
+
+> **Note.** Les tags `v0.1.0`, `v0.2.0` et `v0.3.0` ont été posés sur la branche `ilija`, pas sur `main`.
+> Les numéros affichés ailleurs ne correspondent pas : `package.json` est en `0.3.0` sur `mamad`,
+> et le pied de page du site affiche « API REST v0.4.2 ». À partir de maintenant, les versions sont
+> publiées depuis `main` uniquement (voir CONTRIBUTING.md), et la prochaine sera `v0.4.0`.
+
+[Non publié]: https://github.com/jocomte/Cendres-et-Vapeurs/compare/v0.3.0...main
+[0.3.0]: https://github.com/jocomte/Cendres-et-Vapeurs/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/jocomte/Cendres-et-Vapeurs/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/jocomte/Cendres-et-Vapeurs/releases/tag/v0.1.0

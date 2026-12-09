@@ -1,0 +1,51 @@
+# --- Secrets et configuration locale -------------------------------
+# Les fichiers .env contiennent des mots de passe : seuls les modèles .env.example sont versionnés.
+.env
+.env.*
+!.env.example
+*.backup-*
+docker-compose.override.yml
+
+# --- Python (backend) ----------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+backend/users.json
+
+# --- Node / React / Angular (frontend) -----------------------------
+node_modules/
+dist/
+dist-ssr/
+build/
+.angular/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Base de données -----------------------------------------------
+*.sqlite
+*.sqlite3
+*.db
+
+# --- IDE et système ------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.sw?
+.DS_Store
+Thumbs.db
+
+# --- Outils ----------------------------------------------------------
+logs/
+*.log
+.playwright-mcp/

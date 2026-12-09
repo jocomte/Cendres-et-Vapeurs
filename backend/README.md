@@ -82,6 +82,17 @@ pytest
 ```
 Les tests utilisent une base SQLite en mémoire et capturent les e-mails : ni MySQL ni SMTP requis.
 
+### Tests de bout en bout (serveur lancé)
+Avec l'API (`:8000`), le front (`:5173`) et la base MySQL Docker **locale** démarrés :
+```bash
+.venv\Scripts\python scripts\e2e.py               # 24 vérifications, environ 3 s
+.venv\Scripts\python scripts\e2e.py --send-mail   # + envoie vraiment une missive de contact
+```
+Le script parcourt l'API (RBAC, vitrine, bourse du cuivre, achat, facture, troc, dashboard, planning,
+journal, poste), les WebSockets (moniteur d'air, télégraphe), le serveur SMTP (connexion seulement)
+et le proxy du front. Il refuse de tourner sur une base distante (`--allow-remote` pour forcer)
+et remet le produit testé à son stock et à son cours d'origine.
+
 ## Format d'erreur (toutes les routes)
 `{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle
 quelle par le front (`src/services/api.js`).

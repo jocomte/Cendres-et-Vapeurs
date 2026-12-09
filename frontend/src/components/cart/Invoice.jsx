@@ -9,22 +9,26 @@ import { USE_MOCK_SHOP } from '../../config';
 import { useUI } from '../../context/UIContext';
 import { fr } from '../../utils/format';
 
-export default function Invoice({ invoice }) {
-  return USE_MOCK_SHOP ? <LocalInvoice invoice={invoice} /> : <ServerInvoice num={invoice.num} />;
+/** onClose (facultatif) : la facture est ouverte depuis une liste (Mes commandes, dashboard) →
+    bouton « Fermer » au lieu du retour à la vitrine. */
+export default function Invoice({ invoice, onClose }) {
+  return USE_MOCK_SHOP ? <LocalInvoice invoice={invoice} onClose={onClose} /> : <ServerInvoice num={invoice.num} onClose={onClose} />;
 }
 
-function Actions({ onPrint, onPdf, busy }) {
+function Actions({ onPrint, onPdf, busy, onClose }) {
   return (
     <div className="actions noprint invoice-actions">
       <button type="button" className="btn" onClick={onPrint} disabled={busy}>Imprimer</button>
       {onPdf && <button type="button" className="btn ghost" onClick={onPdf} disabled={busy}>Télécharger le PDF</button>}
-      <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>
+      {onClose
+        ? <button type="button" className="btn ghost" onClick={onClose}>Fermer la facture</button>
+        : <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>}
     </div>
   );
 }
 
 /** Facture du serveur, intégrée dans la page (iframe isolée : ses styles ne débordent pas sur le site) */
-function ServerInvoice({ num }) {
+function ServerInvoice({ num, onClose }) {
   const { toast } = useUI();
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
@@ -58,7 +62,7 @@ function ServerInvoice({ num }) {
 
   return (
     <>
-      <Actions busy={!html} onPrint={() => frame.current?.contentWindow?.print()} onPdf={downloadPdf} />
+      <Actions busy={!html} onPrint={() => frame.current?.contentWindow?.print()} onPdf={downloadPdf} onClose={onClose} />
       {html
         ? (
           <iframe
@@ -77,12 +81,12 @@ function ServerInvoice({ num }) {
 }
 
 /** Mode simulé : pas de serveur, la facture est construite à partir de la commande simulée */
-function LocalInvoice({ invoice: inv }) {
+function LocalInvoice({ invoice: inv, onClose }) {
   return (
     <>
-      <Actions onPrint={() => window.print()} />
+      <Actions onPrint={() => window.print()} onClose={onClose} />
       <article className="invoice">
-        <div className="stamp" aria-hidden="true">PAYÉ</div>
+        <div className="stamp" aria-hidden="true">{inv.pending ? 'EN ATTENTE' : 'PAYÉ'}</div>
         <div className="invoice-head">
           <div>
             <div className="invoice-brand">CENDRES &amp; VAPEUR</div>
@@ -114,7 +118,9 @@ function LocalInvoice({ invoice: inv }) {
           <strong className="net">Net à payer</strong><strong className="net">{fr(inv.total)} Cu</strong>
         </div>
         <p className="invoice-foot">
-          Réglé par jeton simulé (mode démo, sans serveur) — la Guilde ne rembourse pas les cendres.
+          {inv.pending
+            ? 'Troc proposé, en attente de la décision de la Guilde (mode démo, sans serveur).'
+            : 'Réglé par jeton simulé (mode démo, sans serveur) — la Guilde ne rembourse pas les cendres.'}
         </p>
       </article>
     </>

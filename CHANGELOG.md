@@ -20,6 +20,12 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Application React 19 + Vite dans `frontend/`, reprise de la branche `mamadou` et branchée sur le backend fusionné (#7, #8).
 - Fin du tunnel d'achat : la facture du serveur s'affiche directement dans la page Panier, avec un tampon « PAYÉ » (ou « EN ATTENTE » pour un troc), et se télécharge en PDF sans ouvrir de nouvel onglet (#11).
 - Écran Planning de la branche `planning` : vraies dates, vue mois ou semaine, création, modification et suppression des éphémérides et des notes de quart, branché sur l'API (#12).
+- Dashboard, onglet Produits : mise en vitrine d'un nouveau produit, modification de la fiche et retrait (#18).
+- Dashboard, onglet Remises : création, modification, activation et désactivation des codes de remise. Un code déjà utilisé ne peut pas être supprimé, seulement désactivé (`/api/promos`) (#18).
+- Dashboard, onglet Commandes : filtre par statut, livraison, annulation (le stock et le code promo sont rendus) et affichage de la facture (`PATCH /api/orders/{ref}/status`) (#18).
+- Dashboard, onglet Troc : liste des propositions et décision. Accepter passe la commande en payée, refuser l'annule (`/api/barters`) (#18).
+- Paiement par troc dans le tunnel d'achat : le citoyen propose un objet, une quantité et une valeur estimée ; la commande reste en attente jusqu'à la décision (#11, #18).
+- Panier, sous-onglet « Mes commandes » : historique du citoyen connecté avec sa facture (#11).
 
 ### Modifié
 - `docker-compose.yml` : base sur le port 3307 (partageable sur le réseau local), compte applicatif `cendres_app`, mots de passe configurables par `.env`, phpMyAdmin sur `127.0.0.1:8090` (#3).

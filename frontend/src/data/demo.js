@@ -5,8 +5,8 @@ export const DEMO_EMAIL = 'ada.ferraille@zone-franche.org';
 export const DEMO_OTP = '418207'; // code 2FA de démo (normalement généré et envoyé par l'API)
 
 export const DEMO_ORDERS = [
-  { num: 'FAC-2026-0040', date: '08/02/2026', client: 'Oscar Rivet', items: 3, total: 71.5, status: 'Livrée' },
-  { num: 'FAC-2026-0041', date: '09/02/2026', client: 'Lise Charbon', items: 1, total: 48, status: 'Payée' }
+  { num: 'FAC-2026-0040', date: '08/02/2026', client: 'Oscar Rivet', items: 3, total: 71.5, state: 'delivered', status: 'Livrée', payment: 'Jeton' },
+  { num: 'FAC-2026-0041', date: '09/02/2026', client: 'Lise Charbon', items: 1, total: 48, state: 'paid', status: 'Payée', payment: 'Jeton' }
 ];
 
 /* Notes de quart et éphémérides du mode simulé (mêmes données que database/mysql/seed.sql) */

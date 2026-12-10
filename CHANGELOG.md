@@ -35,8 +35,13 @@ Première version publiée depuis `main` : backend fusionné, application React 
 - Dashboard, onglet Troc : liste des propositions et décision. Accepter passe la commande en payée, refuser l'annule (`/api/barters`) (#18).
 - Paiement par troc dans le tunnel d'achat : le citoyen propose un objet, une quantité et une valeur estimée ; la commande reste en attente jusqu'à la décision (#11, #18).
 - Panier, sous-onglet « Mes commandes » : historique du citoyen connecté avec sa facture (#11).
+- Campagne de tests de bout en bout sur un serveur lancé : `backend/scripts/e2e.py` (API, tunnel d'achat, troc, planning, journal, WebSockets, SMTP, proxy du front ; 24 vérifications, refuse de tourner sur une base distante) (#19).
+- Test de cohérence des versions : l'API, `frontend/package.json` et le CHANGELOG doivent porter le même numéro (#19).
 
 ### Modifié
+- Fin du tunnel d'achat : bouton « Mes commandes » à côté de « Retour à la vitrine » (on ne pouvait pas y revenir depuis la facture) (#19).
+- Mobile : le tableau « Mes commandes » et les tableaux du dashboard défilent dans leur cadre au lieu d'élargir toute la page (#19).
+- Contraste du texte indicatif des champs relevé à 5,9:1, cases à cocher et boutons radio aux couleurs du laiton (#19).
 - `docker-compose.yml` : base sur le port 3307 (partageable sur le réseau local), compte applicatif `cendres_app`, mots de passe configurables par `.env`, phpMyAdmin sur `127.0.0.1:8090` (#3).
 
 ## [0.3.0] — 2026-12-01
@@ -56,7 +61,8 @@ Première version publiée depuis `main` : backend fusionné, application React 
 - Fichier `docker-compose.yml` (#1).
 - README initial (#1).
 
-> **Note.** Les tags `v0.1.0`, `v0.2.0` et `v0.3.0` ont été posés sur la branche `ilija`, pas sur `main`.
+> **Note.** Les tags `v0.1.0`, `v0.2.0` et `v0.3.0` sont des tags légers (non annotés) posés sur la branche `ilija` :
+> ils ne font pas partie de l'historique de `main`. On ne les déplace pas (règle de CONTRIBUTING.md).
 > Depuis `v0.4.0`, les versions sont publiées depuis `main` uniquement (voir CONTRIBUTING.md)
 > et le numéro est le même partout : `frontend/package.json`, l'API et le pied de page du site.
 

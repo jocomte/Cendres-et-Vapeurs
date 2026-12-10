@@ -32,7 +32,7 @@ export default function Panier() {
     return (
       <section aria-label="Facture">
         <CheckoutSteps step="invoice" />
-        <Invoice invoice={invoice} />
+        <Invoice invoice={invoice} onOrders={() => { setSection('commandes'); setPayStep('cart'); }} />
       </section>
     );
   }

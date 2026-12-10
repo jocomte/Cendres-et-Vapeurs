@@ -10,12 +10,15 @@ import { useUI } from '../../context/UIContext';
 import { fr } from '../../utils/format';
 
 /** onClose (facultatif) : la facture est ouverte depuis une liste (Mes commandes, dashboard) →
-    bouton « Fermer » au lieu du retour à la vitrine. */
-export default function Invoice({ invoice, onClose }) {
-  return USE_MOCK_SHOP ? <LocalInvoice invoice={invoice} onClose={onClose} /> : <ServerInvoice num={invoice.num} onClose={onClose} />;
+    bouton « Fermer » au lieu du retour à la vitrine.
+    onOrders (facultatif) : fin du tunnel d'achat → bouton vers « Mes commandes ». */
+export default function Invoice({ invoice, onClose, onOrders }) {
+  return USE_MOCK_SHOP
+    ? <LocalInvoice invoice={invoice} onClose={onClose} onOrders={onOrders} />
+    : <ServerInvoice num={invoice.num} onClose={onClose} onOrders={onOrders} />;
 }
 
-function Actions({ onPrint, onPdf, busy, onClose }) {
+function Actions({ onPrint, onPdf, busy, onClose, onOrders }) {
   return (
     <div className="actions noprint invoice-actions">
       <button type="button" className="btn" onClick={onPrint} disabled={busy}>Imprimer</button>
@@ -23,12 +26,13 @@ function Actions({ onPrint, onPdf, busy, onClose }) {
       {onClose
         ? <button type="button" className="btn ghost" onClick={onClose}>Fermer la facture</button>
         : <Link className="btn ghost link-btn" to="/vitrine">Retour à la vitrine</Link>}
+      {onOrders && <button type="button" className="btn ghost" onClick={onOrders}>Mes commandes</button>}
     </div>
   );
 }
 
 /** Facture du serveur, intégrée dans la page (iframe isolée : ses styles ne débordent pas sur le site) */
-function ServerInvoice({ num, onClose }) {
+function ServerInvoice({ num, onClose, onOrders }) {
   const { toast } = useUI();
   const frame = useRef(null);
   const [html, setHtml] = useState(null);
@@ -62,7 +66,7 @@ function ServerInvoice({ num, onClose }) {
 
   return (
     <>
-      <Actions busy={!html} onPrint={() => frame.current?.contentWindow?.print()} onPdf={downloadPdf} onClose={onClose} />
+      <Actions busy={!html} onPrint={() => frame.current?.contentWindow?.print()} onPdf={downloadPdf} onClose={onClose} onOrders={onOrders} />
       {html
         ? (
           <iframe
@@ -81,10 +85,10 @@ function ServerInvoice({ num, onClose }) {
 }
 
 /** Mode simulé : pas de serveur, la facture est construite à partir de la commande simulée */
-function LocalInvoice({ invoice: inv, onClose }) {
+function LocalInvoice({ invoice: inv, onClose, onOrders }) {
   return (
     <>
-      <Actions onPrint={() => window.print()} onClose={onClose} />
+      <Actions onPrint={() => window.print()} onClose={onClose} onOrders={onOrders} />
       <article className="invoice">
         <div className="stamp" aria-hidden="true">{inv.pending ? 'EN ATTENTE' : 'PAYÉ'}</div>
         <div className="invoice-head">

@@ -54,7 +54,7 @@ export default function MyOrders() {
   }
 
   return (
-    <div className="plate my-orders">
+    <div className="plate scroll my-orders">
       <h2 ref={heading} tabIndex={-1} className="summary-title">Mes commandes</h2>
       {orders === null && <p className="muted" role="status">Lecture du registre…</p>}
       {orders?.length === 0 && (

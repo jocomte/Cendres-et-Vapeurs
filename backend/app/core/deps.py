@@ -3,7 +3,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.roles import Role, role_of
-from app.core.security import BEARER, decode_access_token
+from app.core.security import BEARER, check_still_valid, decode_token
 from app.db.session import get_db
 from app.models import User
 
@@ -24,9 +24,17 @@ def get_current_user_optional(
     """Pas de jeton = Invité (None). Jeton présent mais faux/expiré = 401. Le rôle vient de la BASE."""
     if creds is None:
         return None
-    user = db.get(User, decode_access_token(creds.credentials))
+    return authenticate(db, creds.credentials)
+
+
+def authenticate(db: Session, token: str) -> User:
+    """Compte actif désigné par le jeton, ou 401 : jeton faux, expiré, fermé par une déconnexion,
+    ou émis avant le dernier changement de mot de passe."""
+    payload = decode_token(token)
+    user = db.get(User, payload["sub"])
     if user is None or not user.is_active:
         raise HTTPException(401, "Compte introuvable ou désactivé.", headers=BEARER)
+    check_still_valid(payload, user)
     return user
 
 
@@ -48,11 +56,10 @@ def require_role(minimum: Role):
 
 def user_from_token(db: Session, token: str | None) -> User | None:
     """Jeton passé hors en-tête (premier message du WebSocket du télégraphe) → compte actif, ou None s'il est
-    absent, invalide, expiré ou si le compte est désactivé. Le rôle est relu en base."""
+    absent, invalide, expiré, révoqué ou si le compte est désactivé. Le rôle est relu en base."""
     if not token:
         return None
     try:
-        user = db.get(User, decode_access_token(token))
+        return authenticate(db, token)
     except HTTPException:
         return None
-    return user if user is not None and user.is_active else None

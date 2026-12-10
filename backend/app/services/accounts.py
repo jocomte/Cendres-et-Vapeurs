@@ -20,10 +20,12 @@ def find_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == normalize_email(email)))
 
 
-def create_user(db: Session, name: str, email: str, password: str, role: str = "user") -> User:
-    """Crée un compte avec un hash scrypt salé (lisible aussi par le serveur de mamad)."""
+def create_user(db: Session, name: str, email: str, password: str, role: str = "user",
+                active: bool = True) -> User:
+    """Crée un compte avec un hash scrypt salé (lisible aussi par le serveur de mamad).
+    active=False : inscription en attente, activée quand le code reçu par e-mail est validé."""
     user = User(display_name=name, email=normalize_email(email), password_hash=hash_password(password),
-                role_id=ROLE_ID[role])
+                role_id=ROLE_ID[role], is_active=active)
     db.add(user)
     db.commit()
     db.refresh(user)

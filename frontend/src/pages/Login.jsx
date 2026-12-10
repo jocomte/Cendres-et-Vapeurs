@@ -78,6 +78,7 @@ export default function Login() {
             <select id="f-role" className="fld" value={demoRole} onChange={e => setDemoRole(e.target.value)}>
               {['user', 'editor', 'admin'].map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select>
+            <p className="muted tiny m0">Mode simulé sans serveur : ce rôle n’existe que dans ce navigateur et n’ouvre aucun droit sur l’API.</p>
           </div>
         )}
         {error && <p className="err" role="alert">{error}</p>}

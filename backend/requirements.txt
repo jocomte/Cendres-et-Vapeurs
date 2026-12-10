@@ -1,13 +1,16 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-sqlalchemy>=2.0
-alembic>=1.13
-pydantic-settings>=2.2
-pydantic[email]>=2.7   # EmailStr (validation des adresses)
-PyMySQL>=1.1           # driver MySQL (base du docker-compose)
-cryptography>=42       # requis par PyMySQL pour l'authentification caching_sha2_password de MySQL 8
-PyJWT>=2.8             # jetons d'accès
-bcrypt>=4.2            # mots de passe des comptes de démonstration (seed.sql)
-pytest>=8.0
-httpx>=0.27            # requis par TestClient
-reportlab>=4.0         # factures PDF
+# Versions figées (==) : chaque PC installe exactement ce qui a été testé, et une mise à jour
+# d'une bibliothèque (ou un paquet piégé publié sous un numéro plus récent) n'arrive jamais par surprise.
+# Pour monter une version : la changer ici, lancer `python -m pytest`, puis committer.
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+sqlalchemy==2.1.10
+alembic==1.20.1
+pydantic-settings==2.16.4
+pydantic[email]==2.14.4   # EmailStr (validation des adresses)
+PyMySQL==1.2.4            # driver MySQL (base du docker-compose)
+cryptography==51.0.1      # requis par PyMySQL pour l'authentification caching_sha2_password de MySQL 8
+PyJWT==2.15.1             # jetons d'accès
+bcrypt==5.1.0             # mots de passe des comptes de démonstration (seed.sql)
+pytest==9.2.0
+httpx==0.29.0             # requis par TestClient
+reportlab==5.1.3          # factures PDF

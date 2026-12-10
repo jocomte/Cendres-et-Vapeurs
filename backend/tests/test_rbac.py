@@ -10,7 +10,7 @@ from app.core.config import get_settings
 from app.core.deps import require_role
 from app.core.errors import register_error_handlers
 from app.core.roles import ROLE_ID, Role, role_of
-from app.core.security import create_access_token
+from tests.authtokens import token_for
 from app.db.session import SessionLocal
 from app.models import User
 
@@ -55,7 +55,7 @@ def update_user(user_id, **fields):
 @pytest.mark.parametrize("who", [None, "invite", "user", "editor", "admin"])
 @pytest.mark.parametrize("route,need", [("public", 0), ("user", 1), ("editor", 2), ("admin", 3)])
 def test_access_matrix(env, who, route, need):
-    headers = {} if who is None else auth(create_access_token(env.ids[who]))
+    headers = {} if who is None else auth(token_for(env.ids[who]))
     r = env.client.get(f"/{route}", headers=headers)
     if LEVEL[who] >= need:
         assert r.status_code == 200
@@ -74,7 +74,7 @@ def test_401_is_json_with_bearer_header(env):
 
 
 def test_403_is_json(env):
-    r = env.client.get("/admin", headers=auth(create_access_token(env.ids["editor"])))
+    r = env.client.get("/admin", headers=auth(token_for(env.ids["editor"])))
     assert r.status_code == 403
     assert r.json() == {"status": 403, "detail": "Réservé aux administrateurs."}
 
@@ -85,7 +85,7 @@ def test_garbage_token(env):
 
 
 def test_expired_token(env):
-    assert env.client.get("/user", headers=auth(create_access_token(env.ids["user"], minutes=-1))).status_code == 401
+    assert env.client.get("/user", headers=auth(token_for(env.ids["user"], minutes=-1))).status_code == 401
 
 
 def test_token_signed_with_another_key(env):
@@ -107,7 +107,7 @@ def test_wrong_token_type_refused(env):
 
 def test_role_claim_in_token_is_ignored(env):
     """Le rôle écrit dans le jeton est purement informatif : seul celui de la base compte."""
-    t = create_access_token(env.ids["user"], extra={"role": "admin"})
+    t = token_for(env.ids["user"], extra={"role": "admin"})
     assert env.client.get("/admin", headers=auth(t)).status_code == 403
 
 
@@ -118,18 +118,18 @@ def test_non_bearer_scheme_counts_as_guest(env):
 
 # ---------- le rôle vient de la base, pas du jeton ----------
 def test_unknown_user_id_refused(env):
-    assert env.client.get("/user", headers=auth(create_access_token(99999))).status_code == 401
+    assert env.client.get("/user", headers=auth(token_for(99999))).status_code == 401
 
 
 def test_deactivated_user_refused(env):
-    h = auth(create_access_token(env.ids["admin"]))
+    h = auth(token_for(env.ids["admin"]))
     assert env.client.get("/admin", headers=h).status_code == 200
     update_user(env.ids["admin"], is_active=False)
     assert env.client.get("/admin", headers=h).status_code == 401
 
 
 def test_demotion_applies_immediately(env):
-    h = auth(create_access_token(env.ids["admin"]))
+    h = auth(token_for(env.ids["admin"]))
     assert env.client.get("/admin", headers=h).status_code == 200
     update_user(env.ids["admin"], role_id=ROLE_ID["user"])
     assert env.client.get("/admin", headers=h).status_code == 403

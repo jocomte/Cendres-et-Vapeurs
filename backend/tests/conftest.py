@@ -20,6 +20,7 @@ import pytest  # noqa: E402
 from app.core.passwords import hash_password  # noqa: E402
 from app.core.ratelimit import limiter  # noqa: E402
 from app.core.roles import ROLE_ID  # noqa: E402
+from app.core.security import reset_revocations  # noqa: E402
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.models import RoleRecord, User  # noqa: E402
 from app.services import mailer  # noqa: E402
@@ -37,6 +38,7 @@ def database():
         s.add_all(RoleRecord(id=i, code=c, label=lb, level=lv) for i, c, lb, lv in ROLES)
         s.commit()
     limiter.reset()  # compteurs anti force brute remis à zéro : chaque test part d'un état neuf
+    reset_revocations()
     yield
     Base.metadata.drop_all(engine)
 

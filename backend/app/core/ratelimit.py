@@ -43,6 +43,7 @@ PRICE_BUMP = Rule("price-bump", 1, 10 * MINUTE)           # hausse du cours : 1 
 
 # --- Temps réel ---
 TELEGRAPH_USER = Rule("telegraph-user", 30, MINUTE)       # messages du télégraphe par compte
+AIR_ACTION_USER = Rule("air-action-user", 6, 10 * MINUTE)  # éruptions + ventilations par compte
 
 
 class RateLimiter:

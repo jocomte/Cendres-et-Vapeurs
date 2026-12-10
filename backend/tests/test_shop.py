@@ -6,14 +6,14 @@ from fastapi.testclient import TestClient
 
 import app.models as m
 from app.main import app
-from app.core.security import create_access_token
+from tests.authtokens import token_for
 from app.services.shop import utcnow
 
 client = TestClient(app)
 
 
 def hdr(uid):
-    return {"Authorization": f"Bearer {create_access_token(uid)}"}
+    return {"Authorization": f"Bearer {token_for(uid)}"}
 
 
 @pytest.fixture

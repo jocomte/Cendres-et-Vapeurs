@@ -41,6 +41,9 @@ PROMO_USER = Rule("promo-user", 20, 10 * MINUTE)          # essais de code promo
 PRODUCT_VIEW_IP = Rule("product-view-ip", 120, MINUTE)    # consultations de fiches par IP
 PRICE_BUMP = Rule("price-bump", 1, 10 * MINUTE)           # hausse du cours : 1 par IP et par produit
 
+# --- Temps réel ---
+TELEGRAPH_USER = Rule("telegraph-user", 30, MINUTE)       # messages du télégraphe par compte
+
 
 class RateLimiter:
     MAX_KEYS = 100_000  # au-delà, on purge les compteurs expirés (protège la mémoire)

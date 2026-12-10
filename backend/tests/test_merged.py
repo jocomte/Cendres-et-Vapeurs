@@ -178,34 +178,48 @@ def test_order_has_front_fields_and_discount_code(make_user, product, db):
                                "unit_price": 10.0, "line_total": 30.0}]
 
 
-def test_invoice_link_by_number_with_token_in_url(make_user, product):
+def test_invoice_by_number_needs_the_token_in_the_header(make_user, product):
     uid, other = make_user(), make_user(email="u2@zone-franche.org")
     editor = make_user(role="editor", email="e@zone-franche.org")
     number = client.post("/api/orders", json={"items": [{"product_id": product(), "quantity": 1}]},
                          headers=hdr(uid)).json()["number"]
-    url = f"/api/orders/{number}/invoice?token="
-    r = client.get(url + create_access_token(uid))
+    url = f"/api/orders/{number}/invoice"
+    r = client.get(url, headers=hdr(uid))
     assert r.status_code == 200 and number in r.text and "Cu" in r.text
-    assert client.get(url + create_access_token(editor)).status_code == 200
-    assert client.get(url + create_access_token(other)).status_code == 404
-    assert client.get(url + "faux").status_code == 401
-    assert client.get(f"/api/orders/{number}/invoice").status_code == 401
-    assert client.get(f"/api/orders/{number}/invoice.pdf?token={create_access_token(uid)}").status_code == 200
+    assert client.get(url, headers=hdr(editor)).status_code == 200
+    assert client.get(url, headers=hdr(other)).status_code == 404
+    assert client.get(url).status_code == 401
+    # Le jeton dans l'URL n'est plus accepté : il finissait dans les journaux et l'historique
+    assert client.get(f"{url}?token={create_access_token(uid)}").status_code == 401
+    assert client.get(f"{url}.pdf?token={create_access_token(uid)}").status_code == 401
+    assert client.get(f"{url}.pdf", headers=hdr(uid)).status_code == 200
 
 
 # ------------------------------------------------------------------ télégraphe (WebSocket)
 def test_telegraph_requires_token_and_editor_role(make_user):
     uid = make_user()
     for token, code in (("", 4401), ("faux", 4401), (create_access_token(uid), 4403)):
-        with client.websocket_connect(f"/ws/telegraphe?token={token}") as ws:
+        with client.websocket_connect("/ws/telegraphe") as ws:
+            ws.send_json({"type": "auth", "token": token})
             with pytest.raises(WebSocketDisconnect) as exc:
                 ws.receive_json()
             assert exc.value.code == code
 
 
-def test_telegraph_message_is_saved_and_broadcast(make_user):
+def test_telegraph_ignores_a_token_in_the_url(make_user):
+    """Le jeton passe dans le premier message, jamais dans l'URL (journaux, historique)."""
     editor = make_user(role="editor", email="e@zone-franche.org")
     with client.websocket_connect(f"/ws/telegraphe?token={create_access_token(editor)}") as ws:
+        ws.send_json({"content": "sans authentification"})
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+        assert exc.value.code == 4401
+
+
+def test_telegraph_message_is_saved_and_broadcast(make_user):
+    editor = make_user(role="editor", email="e@zone-franche.org")
+    with client.websocket_connect("/ws/telegraphe") as ws:
+        ws.send_json({"type": "auth", "token": create_access_token(editor)})
         ws.send_json({"content": "  Convoi en route  ", "display_name": "Usurpateur"})
         msg = ws.receive_json()
     assert msg["content"] == "Convoi en route" and msg["display_name"] == "Editor"

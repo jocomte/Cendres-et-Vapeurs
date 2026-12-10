@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * - `onMessage` reçoit chaque message déjà décodé depuis le JSON ;
  * - reconnexion automatique toutes les 3 s si la connexion tombe ;
  * - pas de reconnexion si le serveur refuse l'accès (codes 4000+, ex. 4403 = rôle insuffisant) ;
- * - `enabled = false` → aucune connexion (mode simulé).
+ * - `enabled = false` → aucune connexion (mode simulé) ;
+ * - `authMessage` : envoyé dès l'ouverture (ex. {type: 'auth', token}). Le jeton ne passe jamais dans
+ *   l'URL, qui finirait dans les journaux du serveur et l'historique du navigateur.
  */
-export default function useWebSocket(url, onMessage, enabled = true) {
+export default function useWebSocket(url, onMessage, enabled = true, authMessage = null) {
   const socket = useRef(null);
   const handler = useRef(onMessage);
   const [status, setStatus] = useState('closed'); // 'open' | 'closed' | 'refused'
@@ -24,7 +26,10 @@ export default function useWebSocket(url, onMessage, enabled = true) {
     const connect = () => {
       const ws = new WebSocket(url);
       socket.current = ws;
-      ws.onopen = () => setStatus('open');
+      ws.onopen = () => {
+        if (authMessage) ws.send(JSON.stringify(authMessage));
+        setStatus('open');
+      };
       ws.onmessage = event => {
         try { handler.current(JSON.parse(event.data)); } catch { /* message non JSON ignoré */ }
       };
@@ -41,7 +46,7 @@ export default function useWebSocket(url, onMessage, enabled = true) {
       clearTimeout(retry);
       socket.current?.close();
     };
-  }, [url, enabled]);
+  }, [url, enabled, authMessage]);
 
   const send = useCallback(data => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(data));

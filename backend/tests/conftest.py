@@ -12,6 +12,7 @@ os.environ.update({
     "SMTP_PASSWORD": "",
     "ADMIN_EMAIL": "",
     "ADMIN_PASSWORD": "",
+    "DOCS_ENABLED": "false",
 })
 
 import pytest  # noqa: E402

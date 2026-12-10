@@ -11,10 +11,21 @@ const realClientIp = (proxy) => {
   proxy.on('proxyReqWs', set)
 }
 
+// En-têtes de sécurité des pages du site : aucun autre site ne peut l'afficher dans un cadre invisible
+// pour faire cliquer un éditeur à son insu sur « Annuler » ou « Accepter le troc » (clickjacking).
+const securityHeaders = {
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin'
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  preview: { headers: securityHeaders },
   server: {
+    headers: securityHeaders,
     // Proxy : le navigateur appelle /api sur le même port que le site,
     // et Vite transmet au serveur FastAPI (port 8000).
     // → plus de problème de CORS, de port (5173/5174) ni de localhost/127.0.0.1.

@@ -290,9 +290,13 @@ class Campaign:
         return f"{s.smtp_host}:{s.smtp_port}"
 
     # ------------------------------------------------------------------ WebSockets (#13, #14)
-    def ws_url(self, path: str, token: str | None = None) -> str:
-        url = self.api.replace("http", "ws", 1) + path
-        return f"{url}?token={token}" if token is not None else url
+    def ws_url(self, path: str) -> str:
+        return self.api.replace("http", "ws", 1) + path
+
+    @staticmethod
+    async def ws_auth(ws, token: str) -> None:
+        """Télégraphe : le jeton part dans le premier message, jamais dans l'URL."""
+        await ws.send(json.dumps({"type": "auth", "token": token}))
 
     @check("WebSocket", "moniteur d'air : historique puis mesures en direct")
     def air(self):
@@ -309,7 +313,8 @@ class Campaign:
     @check("WebSocket", "télégraphe : 4401 sans jeton, 4403 Utilisateur")
     def telegraph_refused(self):
         async def close_code(token):
-            async with websockets.connect(self.ws_url("/ws/telegraphe", token)) as ws:
+            async with websockets.connect(self.ws_url("/ws/telegraphe")) as ws:
+                await self.ws_auth(ws, token)
                 try:
                     await asyncio.wait_for(ws.recv(), 5)
                 except websockets.ConnectionClosed as exc:
@@ -323,8 +328,11 @@ class Campaign:
         content = f"[e2e] essai de liaison {int(time.time())}"
 
         async def go():
-            async with websockets.connect(self.ws_url("/ws/telegraphe", self.tok["editor"])) as a, \
-                    websockets.connect(self.ws_url("/ws/telegraphe", self.tok["editor"])) as b:
+            async with websockets.connect(self.ws_url("/ws/telegraphe")) as a, \
+                    websockets.connect(self.ws_url("/ws/telegraphe")) as b:
+                await self.ws_auth(a, self.tok["editor"])
+                await self.ws_auth(b, self.tok["editor"])
+                await asyncio.sleep(0.3)  # b doit être authentifié avant la diffusion
                 await a.send(json.dumps({"content": content}))
                 return json.loads(await asyncio.wait_for(b.recv(), 5))
         got = asyncio.run(go())

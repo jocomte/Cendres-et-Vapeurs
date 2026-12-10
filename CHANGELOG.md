@@ -14,6 +14,12 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Limitation des essais : connexion, code 2FA, réinitialisation du mot de passe, envois d'e-mails (par adresse, par IP et au total), inscriptions, codes promo et consultation des produits. Réponse 429 avec `Retry-After` (#19).
 - La consultation d'un produit ne fait plus monter son cours qu'une fois par visiteur toutes les 10 minutes : rafraîchir la fiche en boucle ne fait plus flamber le prix (#19).
 - L'API lit l'IP réelle des visiteurs derrière le proxy de Vite : limites anti-spam et journal d'accès par visiteur, et non plus communs à tous. Le proxy remplace `X-Forwarded-For` au lieu de le compléter : un visiteur ne peut plus y glisser une fausse adresse (uvicorn la retenait) pour contourner les limites (#19).
+- La hausse automatique du cours (consultation, achat) est plafonnée à 3 fois le cours de base : on ne peut plus faire dépasser la capacité de la colonne de prix (#19).
+- Troc : au plus 2 trocs en attente par compte et 20 articles par commande payée en troc ; un troc sans réponse depuis 48 h est refusé d'office et son stock remis en vente. Un compte ne peut plus bloquer tout le stock (#19).
+- Plus aucun jeton dans une URL : les factures exigent l'en-tête `Authorization` (fin de `?token=`) et le télégraphe reçoit le jeton dans son premier message. Les jetons n'apparaissent plus dans le journal d'uvicorn ni dans l'historique du navigateur (#19).
+- En-têtes de sécurité sur l'API (`nosniff`, `X-Frame-Options`, CSP sans script, `no-store`, `no-referrer`) et sur le site servi par Vite (interdiction d'affichage dans un cadre : plus de clickjacking du dashboard) (#19).
+- Documentation interactive `/docs` fermée par défaut (`DOCS_ENABLED=true` pour la rouvrir en développement) (#19).
+- Télégraphe : 30 messages par minute et par compte (#19).
 
 ## [0.4.0] — 2026-12-09
 

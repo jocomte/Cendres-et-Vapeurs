@@ -22,7 +22,7 @@ from app.core.deps import get_current_user_optional, require_role
 from app.core.roles import Role
 from app.db.session import get_db
 from app.models import Product, ProductLike, User
-from app.services import journal, pricing
+from app.services import journal, pricing, shop
 from app.services.shop import money
 
 router = APIRouter(prefix="/api/products", tags=["products"])
@@ -76,6 +76,7 @@ def _name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
 @router.get("")
 def list_products(user: User | None = Depends(get_current_user_optional), db: Session = Depends(get_db)):
     pricing.market_drift(db)
+    shop.expire_stale_barters(db)  # stock des trocs abandonnés depuis 48 h remis en vente
     likes = func.count(ProductLike.user_id)
     rows = db.execute(select(Product, likes).outerjoin(ProductLike, ProductLike.product_id == Product.id)
                       .where(Product.is_active.is_(True)).group_by(Product.id)

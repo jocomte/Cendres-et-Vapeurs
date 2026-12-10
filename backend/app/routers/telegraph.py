@@ -2,18 +2,24 @@
 Repris du serveur de mamad, en SQLAlchemy.
 
   GET /api/telegraphe/messages        → les 100 derniers messages, du plus ancien au plus récent (Éditeur+)
-  WS  /ws/telegraphe?token=<JWT>      → envoi {"content": "..."} ; chaque message est diffusé à tous
+  WS  /ws/telegraphe                  → 1er message {"type": "auth", "token": "<JWT>"} (sous 10 s),
+                                         puis envoi {"content": "..."} ; chaque message est diffusé à tous
 
+- le jeton ne passe PAS dans l'URL : une URL finit dans les journaux du serveur et des proxys et dans
+  l'historique du navigateur ; un message WebSocket, non ;
 - le rôle est vérifié À LA CONNEXION et À CHAQUE ENVOI (relu en base) ; refus → fermeture
   avec le code 4401 (jeton) ou 4403 (rôle) ;
 - chaque message est enregistré en SQL (shadow_telegraph_messages) avant d'être diffusé ;
 - l'auteur vient du jeton, jamais du message : impossible d'usurper un nom.
 """
+import asyncio
+
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.core import ratelimit as rl
 from app.core.deps import require_role, user_from_token
 from app.core.roles import Role, role_of
 from app.db import session as db_session
@@ -23,6 +29,7 @@ from app.models import RoleRecord, ShadowTelegraphMessage, User
 router = APIRouter(tags=["telegraphe"])
 MIN_ROLE = Role.EDITOR
 MAX_LENGTH = 2000
+AUTH_TIMEOUT = 10  # secondes pour envoyer le message d'authentification
 
 
 def _rows(db: Session, *where, newest_first: bool = False, limit: int | None = None):
@@ -80,13 +87,27 @@ class Hub:
 hub = Hub()
 
 
+async def _read_token(ws: WebSocket) -> str:
+    """Premier message attendu : {"type": "auth", "token": "..."}. Chaîne vide si absent, invalide ou trop tard."""
+    try:
+        data = await asyncio.wait_for(ws.receive_json(), AUTH_TIMEOUT)
+    except (asyncio.TimeoutError, ValueError, KeyError):
+        return ""
+    if isinstance(data, dict) and data.get("type") == "auth" and isinstance(data.get("token"), str):
+        return data["token"][:4096]
+    return ""
+
+
 @router.websocket("/ws/telegraphe")
 async def telegraphe(ws: WebSocket):
-    token = ws.query_params.get("token", "")
-    user_id, role = await run_in_threadpool(_role_of_token, token)  # accès base hors de la boucle async
     # On accepte PUIS on ferme avec un code précis : refuser avant d'accepter renverrait une simple
     # erreur HTTP 403 que le navigateur ne distingue pas d'une coupure réseau.
     await ws.accept()
+    try:
+        token = await _read_token(ws)
+    except WebSocketDisconnect:
+        return
+    user_id, role = await run_in_threadpool(_role_of_token, token)  # accès base hors de la boucle async
     if user_id is None:
         await ws.close(code=4401)  # jeton absent, invalide ou expiré
         return
@@ -100,6 +121,10 @@ async def telegraphe(ws: WebSocket):
             data = await ws.receive_json()
             content = str(data.get("content", "") if isinstance(data, dict) else "").strip()[:MAX_LENGTH]
             if not content:
+                continue
+            wait = rl.limiter.hit(rl.TELEGRAPH_USER, str(user_id))
+            if wait:  # anti-inondation : 30 messages par minute et par compte
+                await ws.send_json({"type": "error", "detail": f"trop de messages, patientez {wait} s."})
                 continue
             # Revérification à chaque envoi : un rôle retiré coupe l'accès immédiatement
             user_id, role = await run_in_threadpool(_role_of_token, token)

@@ -5,6 +5,7 @@ Avec plusieurs processus, il faudrait un stockage partagé (Redis…) : chaque p
 
 Chaque règle porte un nom, un plafond et une durée de fenêtre. La clé précise QUI est compté :
 une adresse IP, une adresse e-mail, un compte, ou « tout » pour un plafond global."""
+import math
 import threading
 import time
 from collections import deque
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException, Request
 
 from app.core.config import get_settings
+from app.core.errors import error_response
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,9 @@ PRICE_BUMP = Rule("price-bump", 1, 10 * MINUTE)           # hausse du cours : 1 
 # --- Temps réel ---
 TELEGRAPH_USER = Rule("telegraph-user", 30, MINUTE)       # messages du télégraphe par compte
 AIR_ACTION_USER = Rule("air-action-user", 6, 10 * MINUTE)  # éruptions + ventilations par compte
+ORDER_USER = Rule("order-user", 10, HOUR)                 # commandes validées par compte
+LIKE_JOURNAL = Rule("like-journal", 1, DAY)               # un vote ne s'inscrit au journal qu'une fois par jour
+API_IP = Rule("api-ip", 240, MINUTE)                      # toutes les requêtes /api, par IP (le front en fait ~45/min)
 
 
 class RateLimiter:
@@ -72,7 +77,7 @@ class RateLimiter:
             hits = self._recent(self._key(rule, who), rule.window, now)
             if len(hits) < rule.limit:
                 return 0
-            return max(1, int(hits[0] + rule.window - now) + 1)
+            return max(1, math.ceil(hits[0] + rule.window - now))
 
     def add(self, rule: Rule, who: str) -> None:
         now = time.monotonic()
@@ -96,6 +101,11 @@ class RateLimiter:
             del self._hits[key]
         if len(self._hits) >= self.MAX_KEYS:  # attaque massive : on repart de zéro plutôt que saturer
             self._hits.clear()
+
+    def clear(self, rule: Rule, who: str) -> None:
+        """Efface un compteur (ex. délai entre deux télégrammes, levé dès que le code reçu a été validé)."""
+        with self._lock:
+            self._hits.pop(self._key(rule, who), None)
 
     def reset(self) -> None:
         with self._lock:
@@ -126,6 +136,22 @@ def ensure_allowed(rule: Rule, who: str, message: str = "trop de tentatives") ->
     wait = limiter.retry_after(rule, who)
     if wait:
         raise too_many(wait, message)
+
+
+def mail_cooldown() -> Rule:
+    """Délai entre deux télégrammes vers une même adresse (OTP_RESEND_COOLDOWN, 30 s par défaut)."""
+    return Rule("mail-cooldown", 1, get_settings().otp_resend_cooldown)
+
+
+async def api_rate_limit_middleware(request: Request, call_next):
+    """Plafond général par IP sur /api : borne aussi la croissance des tables écrites à chaque requête
+    (access_logs). Les WebSocket ne passent pas par ici (ils ont leurs propres limites)."""
+    if request.url.path.startswith("/api"):
+        wait = limiter.hit(API_IP, client_ip(request))
+        if wait:
+            return error_response(429, f"trop de requêtes, réessayez dans {_wait_text(wait)}.",
+                                  {"Retry-After": str(wait)})
+    return await call_next(request)
 
 
 def client_ip(request: Request) -> str:

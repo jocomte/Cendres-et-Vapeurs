@@ -194,7 +194,7 @@ def test_limiter_window_slides(monkeypatch):
     monkeypatch.setattr(rl.time, "monotonic", lambda: now[0])
     rule = rl.Rule("essai", 2, 60)
     assert rl.limiter.hit(rule, "a") == 0 and rl.limiter.hit(rule, "a") == 0
-    assert rl.limiter.hit(rule, "a") == 61
+    assert rl.limiter.hit(rule, "a") == 60
     now[0] += 61
     assert rl.limiter.hit(rule, "a") == 0
 

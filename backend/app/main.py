@@ -18,6 +18,7 @@ from app.core.access_log import access_log_middleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.headers import security_headers_middleware
+from app.core.ratelimit import api_rate_limit_middleware
 from app.db.session import SessionLocal
 from app.routers import air, auth, barters, cart, colony, health, orders, products, promos, telegraph, users
 from app.services import accounts
@@ -49,6 +50,8 @@ app = FastAPI(title="Cendres & Vapeur — API", version="0.4.0", lifespan=lifesp
 
 app.middleware("http")(access_log_middleware)
 app.middleware("http")(security_headers_middleware)
+# Enregistré après les autres, donc exécuté en premier : une requête refusée n'est ni traitée ni journalisée
+app.middleware("http")(api_rate_limit_middleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

@@ -1,5 +1,6 @@
 """Comptes citoyens (table `users`). Équivalent de server/users.py de mamad, en SQLAlchemy."""
 import logging
+import unicodedata
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,15 +17,37 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
+# Noms qui signent des entrées du journal ou désignent l'équipe : un compte ne peut pas les prendre,
+# sinon « Moniteur » publierait de fausses alertes rouges.
+RESERVED_NAMES = {"moniteur", "bureau de poste", "systeme", "administrateur", "admin", "administration",
+                  "guilde", "la guilde", "comptoir", "le comptoir", "conseil", "grand conseil", "visiteur anonyme",
+                  "inconnu", "citoyen efface"}
+RESERVED_WORDS = ("alerte", "moniteur")
+
+
+def _fold(text: str) -> str:
+    """Minuscules, sans accents ni espaces superflus : « Système » et « systeme » se valent."""
+    flat = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return " ".join(flat.lower().split())
+
+
+def name_problem(name: str) -> str | None:
+    folded = _fold(name)
+    if folded in RESERVED_NAMES or any(word in folded for word in RESERVED_WORDS):
+        return "ce nom est réservé, choisissez-en un autre."
+    return None
+
+
 def find_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == normalize_email(email)))
 
 
-def create_user(db: Session, name: str, email: str, password: str, role: str = "user",
-                active: bool = True) -> User:
+def create_user(db: Session, name: str, email: str, password: str | None = None, role: str = "user",
+                active: bool = True, password_hash: str | None = None) -> User:
     """Crée un compte avec un hash scrypt salé (lisible aussi par le serveur de mamad).
+    `password_hash` : hash déjà calculé (sinon calculé depuis `password`).
     active=False : inscription en attente, activée quand le code reçu par e-mail est validé."""
-    user = User(display_name=name, email=normalize_email(email), password_hash=hash_password(password),
+    user = User(display_name=name, email=normalize_email(email), password_hash=password_hash or hash_password(password),
                 role_id=ROLE_ID[role], is_active=active)
     db.add(user)
     db.commit()

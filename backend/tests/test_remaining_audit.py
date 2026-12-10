@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.core.config import get_settings
+from app.core.ratelimit import limiter, mail_cooldown
 from app.core.security import create_access_token
 from app.main import app
 from app.models import TwoFactorSession, User
@@ -29,6 +30,7 @@ def verify(code, email=MAIL):
 
 def age_codes(db, seconds=60):
     """Fait comme si les codes déjà envoyés dataient d'une minute : le délai de 30 s entre deux envois est écoulé."""
+    limiter.clear(mail_cooldown(), MAIL)
     for ch in db.query(TwoFactorSession).all():
         ch.created_at -= timedelta(seconds=seconds)
     db.commit()
@@ -45,7 +47,9 @@ def test_a_new_account_stays_inactive_until_the_address_is_proved(mails, db):
     assert user.is_active is False
     # Sans le code, le compte ne sert à rien : ni mot de passe, ni code de connexion, ni réinitialisation
     assert client.post("/api/auth/login", json={"email": MAIL, "password": PASSWORD}).status_code == 401
+    age_codes(db)
     assert client.post("/api/auth/login-code", json={"email": MAIL}).status_code == 202
+    age_codes(db)
     assert client.post("/api/auth/forgot-password", json={"email": MAIL}).status_code == 202
     assert set(mails) == {MAIL}  # un seul envoi : celui de l'inscription
 

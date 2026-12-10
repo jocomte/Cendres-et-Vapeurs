@@ -108,7 +108,9 @@ def like_product(product_id: int, user: User = Depends(require_role(Role.USER)),
         db.add(ProductLike(user_id=user.id, product_id=product.id))
         try:
             db.commit()
-            journal.log(user.display_name, f"a voté pour « {product.name} ».", "info", user.id)
+            # Une ligne de journal par vote et par jour : retirer / remettre son vote en boucle ne remplit rien
+            if not rl.limiter.hit(rl.LIKE_JOURNAL, f"{user.id}:{product.id}"):
+                journal.log(user.display_name, f"a voté pour « {product.name} ».", "info", user.id)
         except IntegrityError:  # double clic : l'autre requête a déjà enregistré le vote
             db.rollback()
     return product_detail(db, product, user)

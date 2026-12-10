@@ -9,6 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 import app.models as m
 from tests.authtokens import token_for
 from app.main import app
+from app.core.ratelimit import limiter
 from app.routers import colony
 from app.services import mailer, pricing
 from tests.conftest import PASSWORD
@@ -48,11 +49,17 @@ def test_login_code_then_verify(make_user, mails, db):
     assert any("2FA validée" in e for e in journal(db))
 
 
-def test_unknown_address_gets_the_same_answer(mails):
+def test_unknown_address_gets_the_same_answer(mails, make_user):
+    make_user(email="connu@zone-franche.org")
     for route in ("login-code", "forgot-password"):
-        r = client.post(f"/api/auth/{route}", json={"email": "personne@zone-franche.org"})
-        assert r.status_code == 202 and r.json()["sent"] is True
-    assert mails == {}
+        answers = []
+        for email in ("connu@zone-franche.org", "personne@zone-franche.org"):
+            first = client.post(f"/api/auth/{route}", json={"email": email})
+            again = client.post(f"/api/auth/{route}", json={"email": email})  # délai de 30 s : 429 pour les deux
+            answers.append((first.status_code, first.json(), again.status_code))
+        assert answers[0] == answers[1] and answers[0][0] == 202 and answers[0][2] == 429
+        limiter.reset()
+    assert set(mails) == {"connu@zone-franche.org"}
 
 
 def test_forgot_then_reset_password(make_user, mails):
@@ -297,13 +304,14 @@ def test_contact_form(monkeypatch, db):
 # ------------------------------------------------------------------ journal d'accès (#6)
 def test_access_log_records_api_requests_without_query_string(make_user, product, db):
     uid = make_user()
-    client.get("/api/products", headers=hdr(uid))
+    client.get("/api/orders", headers=hdr(uid))
     client.get("/api/orders/FAC-0/invoice?token=secret")
     client.get("/api/health")
+    client.get("/api/products")  # relu toutes les 4 s par le front : pas journalisé
     db.expire_all()
     rows = db.query(m.AccessLog).order_by(m.AccessLog.id).all()
     assert [(r.method, r.path, r.status_code, r.user_id) for r in rows] == [
-        ("GET", "/api/products", 200, uid),
+        ("GET", "/api/orders", 200, uid),
         ("GET", "/api/orders/FAC-0/invoice", 401, None),
     ]
 

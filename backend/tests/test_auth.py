@@ -60,11 +60,9 @@ def test_register_stores_a_scrypt_hash_never_the_password(db, mails):
     assert user.role.code == "user"
 
 
-def test_register_email_is_case_insensitive(mails, db):
+def test_register_email_is_case_insensitive(mails, db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "otp_resend_cooldown", 0)  # pas de délai entre deux télégrammes
     assert register(email="Nina.V@Zone-Franche.org").status_code == 202
-    for ch in db.query(TwoFactorSession).all():  # délai de 30 s entre deux envois écoulé
-        ch.created_at -= timedelta(seconds=60)
-    db.commit()
     assert register(email=MAIL).status_code == 202  # reprend l'inscription en attente, sans doublon
     assert db.query(User).filter(User.email == MAIL).count() == 1
 
@@ -104,13 +102,19 @@ def test_register_reserved_admin_email(mails, monkeypatch):
     assert register().status_code == 202 and mails == {}
 
 
-def test_register_is_cancelled_if_mail_fails(db, monkeypatch):
+def test_register_mail_failure_leaves_a_retakeable_pending_account(db, monkeypatch, mails):
+    """L'e-mail part après la réponse (sinon sa lenteur révélerait les comptes) : un échec SMTP ne renvoie
+    plus de 502, mais le code est retiré et une nouvelle inscription repart aussitôt."""
+    monkeypatch.setattr(get_settings(), "otp_resend_cooldown", 0)
     def boom(to, code):
         raise mailer.MailError("serveur SMTP injoignable")
     monkeypatch.setattr(mailer, "send_otp", boom)
-    r = register()
-    assert r.status_code == 502 and "serveur SMTP injoignable" in r.json()["detail"]
-    assert db.scalar(select(User).where(User.email == MAIL)) is None
+    assert register().status_code == 202
+    user = db.scalar(select(User).where(User.email == MAIL))
+    assert user is not None and user.is_active is False
+    assert db.query(TwoFactorSession).count() == 0
+    monkeypatch.setattr(mailer, "send_otp", lambda to, code: mails.__setitem__(to, code))
+    assert register().status_code == 202 and verify(MAIL, mails[MAIL]).status_code == 200
 
 
 # ---------- connexion ----------
@@ -217,7 +221,7 @@ def test_resend_replaces_the_previous_code(mails, make_user, monkeypatch):
 def test_resend_without_pending_login_is_404(mails, make_user):
     make_user(email=MAIL)
     r = client.post("/api/auth/resend", json={"email": MAIL})
-    assert r.status_code == 404 and r.json()["detail"] == "aucune connexion en cours, recommencez l'étape 1."
+    assert r.status_code == 202 and r.json()["sent"] is True and mails == {}  # rien en cours : même réponse, rien ne part
 
 
 # ---------- administrateur du .env ----------

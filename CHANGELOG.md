@@ -26,6 +26,11 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - Moniteur d'air : 6 éruptions ou ventilations par compte toutes les 10 minutes, 200 écrans branchés au plus (#19).
 - Le front utilise l'API réelle quand `VITE_USE_MOCK` n'est pas défini : le mode simulé ne s'active plus par oubli (#19).
 - Versions des dépendances Python figées dans `requirements.txt` (#19).
+- Stock : 30 articles par commande, 60 par compte sur 24 h et 10 commandes par heure. Le paiement étant simulé, un compte pouvait vider la boutique sans payer (#19).
+- Codes promo : la limite de 20 essais par compte vaut aussi pour le panier (`/api/cart/discount`) et le paiement, qui permettaient encore de deviner les codes (#19).
+- Plus rien ne révèle si une adresse a un compte : ni le temps de réponse (mot de passe factice vérifié, e-mails traités après la réponse), ni les refus (limites comptées pour toute adresse) (#19).
+- Noms réservés à l'inscription (« Moniteur », « Bureau de poste »…) : plus de fausse alerte signée « Moniteur » dans le journal (#19).
+- 240 requêtes `/api` par minute et par IP ; un vote n'écrit plus qu'une ligne de journal par jour, et le journal d'accès ignore les lectures répétées du front : la base ne se remplit plus en boucle (#19).
 
 ## [0.4.0] — 2026-12-09
 

@@ -66,9 +66,9 @@ alembic revision --autogenerate -m "description"    # pour les évolutions suiva
 ## Authentification (contrat partagé avec le front)
 | Endpoint | Corps | Réponse |
 |---|---|---|
-| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — même réponse si l'adresse a déjà un compte (aucun code ne part alors), 422 mot de passe faible |
+| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — même réponse si l'adresse a déjà un compte (aucun code ne part alors), 422 mot de passe faible ou nom réservé |
 | `POST /api/auth/login` | `{email, password}` | 202 `{sent, expires_in, mode}` — 401 identique que l'adresse existe ou non |
-| `POST /api/auth/resend` | `{email}` | 202 — 404 aucune connexion en cours, 429 moins de 30 s depuis le dernier envoi |
+| `POST /api/auth/resend` | `{email}` | 202 — même réponse sans demande en cours (rien ne part), 429 moins de 30 s depuis le dernier envoi |
 | `POST /api/auth/verify-2fa` | `{email, code}` | 200 `{token, role, name}` — 401 code faux/expiré, 429 après 5 essais |
 | `GET /api/auth/me` | jeton `Bearer` | profil du citoyen connecté |
 | `POST /api/auth/logout` | jeton `Bearer` | 200 `{ok}` — ce jeton est refusé ensuite (401), même s'il a été copié |
@@ -84,6 +84,13 @@ alembic revision --autogenerate -m "description"    # pour les évolutions suiva
   code reçu (`/verify-2fa`). Tant qu'il est en attente, il ne permet ni connexion, ni code, ni réinitialisation.
   Une nouvelle inscription sur une adresse jamais confirmée **reprend** le compte en attente : inscrire l'adresse
   de quelqu'un d'autre ne la bloque plus. Et `/register` ne révèle plus quelles adresses ont un compte.
+- **Rien ne trahit l'existence d'un compte**, ni la réponse, ni son délai, ni les refus :
+  - les limites par adresse (30 s entre deux télégrammes, 6 par heure) comptent toute adresse, inscrite ou non ;
+  - `/register`, `/resend`, `/login-code` et `/forgot-password` répondent tout de suite ; le compte, le code et
+    l'e-mail sont traités **après** la réponse (un échec SMTP est journalisé côté serveur, le code retiré) ;
+  - `/login` vérifie un mot de passe factice quand l'adresse est inconnue : même temps de calcul.
+- **Noms réservés** : « Moniteur », « Bureau de poste », « Administrateur »… et tout nom contenant « alerte »
+  ou « moniteur » sont refusés à l'inscription : personne ne signe de fausse alerte dans le journal.
 - Jeton JWT (HS256, 2 h) : `sub` = id utilisateur. Le rôle et le nom qu'il contient sont informatifs :
   **le rôle est relu en base à chaque requête**.
 - **Jetons révocables** ([`app/core/security.py`](app/core/security.py)) :
@@ -125,7 +132,9 @@ plafond : **429** avec l'en-tête `Retry-After` (secondes) et un message lisible
 | Demandes d'e-mail, par IP (même vers une adresse inconnue) | 20 / heure | |
 | E-mails envoyés au total (2FA + contact) | 300 / jour | épuisement du quota Gmail (≈ 500/jour) |
 | Inscriptions valables, par IP | 5 / heure | création de comptes en masse |
-| Codes promo essayés, par compte | 20 / 10 min | devinette des codes |
+| Codes promo essayés, par compte (`/promos/validate`, `/cart/discount`, paiement) | 20 / 10 min | devinette des codes |
+| Commandes validées, par compte | 10 / heure | boutique vidée (le paiement est simulé) |
+| Toutes les requêtes `/api`, par IP | 240 / min (le front en fait ~45) | base remplie par `access_logs` |
 | Fiches produit, par IP | 120 / min | |
 | Hausse du cours à la consultation | 1 par IP et par produit / 10 min | emballement de la bourse du cuivre |
 | Messages du télégraphe, par compte | 30 / min | inondation du chat |
@@ -140,6 +149,9 @@ redémarrage d'uvicorn et ne sont pas partagés entre plusieurs processus.
 
 - **Bourse du cuivre** : la hausse automatique (consultation, achat) ne dépasse jamais **3 fois le cours de
   base**. Un éditeur peut toujours fixer un cours plus haut à la main (`PATCH /api/products/{id}`).
+- **Stock** : le paiement étant simulé, acheter ne coûte rien. Une commande contient au plus **30 articles**,
+  et un compte au plus **60 articles sur 24 h** (commandes payées, livrées ou en troc ; une annulation les rend).
+  Un compte ne peut plus vider la boutique.
 - **Troc** : au plus **2 trocs en attente** par compte (409 au-delà) et **20 articles** par commande payée en troc
   (422). Un troc sans réponse depuis **48 h** est refusé d'office : commande annulée, stock et code promo rendus
   (vérifié au plus une fois par minute, à la lecture du catalogue, au paiement et à chaque `GET /api/barters`).
@@ -154,6 +166,8 @@ redémarrage d'uvicorn et ne sont pas partagés entre plusieurs processus.
 - **Journal non usurpable** : le nom saisi dans le formulaire de contact n'est jamais affiché comme auteur.
   L'entrée est signée « Bureau de poste » et cite le nom, sur une ligne, marqué « nom non vérifié ».
 - **Moniteur d'air** : au plus 200 écrans branchés en même temps sur `/ws/air` (fermeture 1013 au-delà).
+- **Journal** : un vote ne s'y inscrit qu'une fois par jour (retirer / remettre son vote en boucle n'y écrit plus).
+  `access_logs` n'enregistre pas les lectures que le front répète toutes les 4 s (`GET /api/logs`, `/api/products`).
 - **Dépendances figées** : `requirements.txt` fixe chaque version (`==`), testée ; `package-lock.json` fait de
   même pour le front.
 

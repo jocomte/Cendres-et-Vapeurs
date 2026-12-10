@@ -20,10 +20,20 @@ Repris du serveur de mamad (récupération de compte) :
   POST /api/auth/reset-password   → {email, code, password} : nouveau mot de passe
 Ces deux envois répondent pareil que l'adresse existe ou non (on ne révèle pas les comptes).
 
+Ne rien révéler, c'est aussi ne rien laisser deviner au temps de réponse ni aux refus :
+- les limites par adresse (30 s entre deux télégrammes, 6 par heure) comptent toute adresse demandée,
+  inscrite ou non ;
+- les télégrammes de /register, /resend, /login-code et /forgot-password partent APRÈS la réponse :
+  l'envoi SMTP (lent) ne trahit plus l'existence du compte ;
+- /login vérifie un mot de passe factice quand l'adresse est inconnue : même temps de calcul.
+
 Limitation des essais (app/core/ratelimit.py) : mots de passe et codes par compte et par IP,
 e-mails par adresse, par IP et au total (quota Gmail). Au-delà : 429 avec l'en-tête Retry-After.
 """
-from fastapi import APIRouter, Depends, HTTPException, Request
+import logging
+import secrets
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
@@ -36,6 +46,7 @@ from app.core import ratelimit as rl
 from app.core.passwords import hash_password, password_problem, verify_password
 from app.core.roles import Role, role_code
 from app.core.security import create_access_token, decode_token, revoke
+from app.db import session as db_session
 from app.db.session import get_db
 from app.models import User
 from app.services import accounts, journal, mailer, otp
@@ -44,6 +55,10 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 BAD_CREDENTIALS = "adresse ou mot de passe incorrect."
 BAD_CODE = "code invalide ou expiré."
+logger = logging.getLogger("cendres")
+# Hash d'un mot de passe que personne ne connaît : /login le vérifie quand l'adresse est inconnue,
+# pour répondre dans le même temps que pour un vrai compte (sinon le chronomètre révèle les inscrits).
+DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
 
 
 # ---------- Schémas ----------
@@ -88,14 +103,43 @@ def _sent() -> dict:
     return {"sent": True, "expires_in": s.otp_ttl_seconds, "mode": s.mail_mode}
 
 
-def _send_code(db: Session, user: User, request: Request, purpose: str = "login") -> dict:
-    wait = otp.seconds_before_resend(db, user)
-    if wait:
-        raise rl.too_many(wait, "un télégramme vient de partir")
-    # Une même boîte ne reçoit pas plus de 6 télégrammes par heure, et le site pas plus de 300 par jour :
-    # on ne peut ni inonder quelqu'un, ni épuiser le quota Gmail dont dépend la 2FA de tout le monde.
-    rl.ensure_allowed(rl.MAIL_EMAIL, user.email, "trop de télégrammes envoyés à cette adresse")
+def _address_gate(email: str) -> None:
+    """Limites par adresse, appliquées AVANT de savoir si le compte existe : la réponse (202 ou 429) est
+    la même pour une adresse inscrite ou non. Une même boîte ne reçoit pas plus d'un télégramme toutes
+    les 30 s ni plus de 6 par heure, et le site pas plus de 300 par jour (quota Gmail de toute la 2FA)."""
+    key = accounts.normalize_email(email)
     rl.ensure_allowed(rl.MAIL_GLOBAL, "*", "le télégraphe est saturé")
+    rl.ensure_allowed(rl.MAIL_EMAIL, key, "trop de télégrammes envoyés à cette adresse")
+    cooldown = rl.mail_cooldown()
+    if cooldown.window > 0:
+        rl.enforce(cooldown, key, "un télégramme vient de partir")
+    rl.limiter.add(rl.MAIL_EMAIL, key)
+
+
+def _code_later(user_id: int, purpose: str, ip: str | None) -> None:
+    """Après la réponse : crée le code puis l'envoie. Rien de tout cela ne retarde la réponse, qui ne
+    trahit donc pas l'existence du compte. Si l'e-mail ne part pas, le code est retiré."""
+    with db_session.SessionLocal() as db:
+        user = db.get(User, user_id)
+        if user is None:
+            return
+        code, challenge = otp.new_code(db, user, ip, purpose)
+        try:
+            mailer.send_otp(user.email, code)
+        except mailer.MailError as exc:
+            logger.warning("Télégramme non parti vers %s : %s", user.email, exc)
+            db.delete(challenge)
+            db.commit()
+
+
+def _send_code(db: Session, user: User, request: Request, purpose: str = "login",
+               tasks: BackgroundTasks | None = None) -> dict:
+    """Crée le code et l'envoie. Avec `tasks`, tout se fait après la réponse (routes qui ne doivent pas
+    révéler si le compte existe) ; sans, l'e-mail part tout de suite et un échec SMTP renvoie une 502."""
+    rl.limiter.add(rl.MAIL_GLOBAL, "*")
+    if tasks is not None:
+        tasks.add_task(_code_later, user.id, purpose, _client_ip(request))
+        return _sent()
     code, challenge = otp.new_code(db, user, _client_ip(request), purpose)
     try:
         mailer.send_otp(user.email, code)
@@ -103,8 +147,6 @@ def _send_code(db: Session, user: User, request: Request, purpose: str = "login"
         db.delete(challenge)  # e-mail non parti : pas de délai d'attente pour réessayer
         db.commit()
         raise HTTPException(502, f"échec de l'envoi du télégramme : {exc}") from exc
-    rl.limiter.add(rl.MAIL_EMAIL, user.email)
-    rl.limiter.add(rl.MAIL_GLOBAL, "*")
     return _sent()
 
 
@@ -115,6 +157,9 @@ def _check_code(db: Session, user: User | None, email: str, code: str, purpose: 
     rl.ensure_allowed(rl.VERIFY_FAIL_EMAIL, key, "trop de codes erronés pour ce compte")
     result = otp.check(db, user, code, purpose) if user is not None else "bad"
     if result == "ok":
+        # Boîte prouvée : plus besoin d'attendre 30 s pour l'étape suivante (ex. connexion juste après
+        # un changement de mot de passe). Ne révèle rien : il fallait le code reçu par e-mail.
+        rl.limiter.clear(rl.mail_cooldown(), key)
         return
     rl.limiter.add(rl.VERIFY_FAIL_EMAIL, key)
     if result == "too_many":
@@ -129,7 +174,7 @@ def _mail_request(request: Request) -> None:
 
 # ---------- Routes ----------
 @router.post("/register", status_code=202)
-def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+def register(body: RegisterIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     s = get_settings()
     email = accounts.normalize_email(body.email)
     problem = password_problem(body.password)
@@ -138,34 +183,39 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     name = body.name.strip()
     if len(name) < 2:
         raise HTTPException(422, FIELD_MESSAGES["name"])
+    reserved_name = accounts.name_problem(name)
+    if reserved_name:
+        raise HTTPException(422, reserved_name)
     # Comptés seulement pour une inscription valable : une faute de frappe ne bloque personne
     rl.enforce(rl.REGISTER_IP, _client_ip(request), "trop d'inscriptions depuis cette adresse")
     _mail_request(request)
-    existing = accounts.find_by_email(db, email)
-    reserved = bool(s.admin_email) and email == accounts.normalize_email(s.admin_email)
-    if reserved or (existing is not None and existing.is_active):
-        # Adresse déjà inscrite : même réponse qu'une inscription réussie, mais aucun code ne part
-        # (le titulaire se connecte ou utilise « mot de passe oublié »).
-        return _sent()
-    if existing is not None:
-        # Inscription jamais confirmée (peut-être faite par un autre) : celui qui prouvera l'adresse la reprend.
-        # Le code part d'abord : si l'envoi est refusé (délai de 30 s, quota), rien n'est modifié.
-        sent = _send_code(db, existing, request, "register")
-        existing.display_name = name
-        existing.password_hash = hash_password(body.password)
-        db.commit()
-        return sent
-    try:
-        user = accounts.create_user(db, name, email, body.password, active=False)
-    except IntegrityError:  # inscription simultanée sur la même adresse
-        db.rollback()
-        return _sent()
-    try:
-        return _send_code(db, user, request, "register")
-    except HTTPException:
-        db.delete(user)  # e-mail non parti → on annule l'inscription pour pouvoir réessayer
-        db.commit()
-        raise
+    _address_gate(email)  # délai et quota refusés ici, avant toute modification
+    # Haché dès maintenant, quelle que soit l'adresse ; tout le reste (lecture, écriture, e-mail) se fait
+    # après la réponse : ni son contenu ni sa durée ne disent si l'adresse avait déjà un compte.
+    tasks.add_task(_register_later, name, email, hash_password(body.password), _client_ip(request))
+    return _sent()
+
+
+def _register_later(name: str, email: str, password_hash: str, ip: str | None) -> None:
+    s = get_settings()
+    with db_session.SessionLocal() as db:
+        existing = accounts.find_by_email(db, email)
+        reserved = bool(s.admin_email) and email == accounts.normalize_email(s.admin_email)
+        if reserved or (existing is not None and existing.is_active):
+            return  # adresse déjà inscrite : aucun code (le titulaire se connecte ou utilise « mot de passe oublié »)
+        if existing is not None:
+            # Inscription jamais confirmée (peut-être faite par un autre) : celui qui prouvera l'adresse la reprend.
+            existing.display_name, existing.password_hash = name, password_hash
+            db.commit()
+            user_id = existing.id
+        else:
+            try:
+                user_id = accounts.create_user(db, name, email, password_hash=password_hash, active=False).id
+            except IntegrityError:  # inscription simultanée sur la même adresse : l'autre requête s'en charge
+                return
+    rl.limiter.add(rl.MAIL_GLOBAL, "*")
+    # Si l'e-mail ne part pas, le compte reste en attente : une nouvelle inscription le reprend.
+    _code_later(user_id, "register", ip)
 
 
 @router.post("/login", status_code=202)
@@ -176,20 +226,24 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     # Le blocage vaut aussi pour une adresse inconnue : la réponse ne révèle pas si le compte existe.
     rl.ensure_allowed(rl.LOGIN_FAIL_EMAIL, key, "trop de mots de passe erronés pour ce compte")
     user = _active_user(db, body.email)
-    # Même message dans les deux cas : on ne révèle pas si l'adresse existe
-    if user is None or not verify_password(body.password, user.password_hash):
+    # Même message ET même temps de calcul dans les deux cas : on ne révèle pas si l'adresse existe
+    password_ok = verify_password(body.password, user.password_hash if user else DUMMY_HASH)
+    if user is None or not password_ok:
         rl.limiter.add(rl.LOGIN_FAIL_EMAIL, key)
         raise HTTPException(401, BAD_CREDENTIALS)
+    _address_gate(user.email)
     return _send_code(db, user, request)
 
 
 @router.post("/resend", status_code=202)
-def resend(body: EmailIn, request: Request, db: Session = Depends(get_db)):
+def resend(body: EmailIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Même réponse qu'il y ait ou non une demande en cours pour cette adresse."""
     _mail_request(request)
+    _address_gate(body.email)
     user = accounts.find_by_email(db, body.email)
     if user is None or not otp.has_pending(db, user):
-        raise HTTPException(404, "aucune connexion en cours, recommencez l'étape 1.")
-    return _send_code(db, user, request, "login" if user.is_active else "register")
+        return _sent()
+    return _send_code(db, user, request, "login" if user.is_active else "register", tasks)
 
 
 @router.post("/verify-2fa")
@@ -225,25 +279,26 @@ def logout(_: User = Depends(require_role(Role.USER)),
 
 
 # ---------- Récupération de compte (serveur de mamad) ----------
-def _code_for_account(db: Session, email: str, request: Request, purpose: str) -> dict:
-    """Envoie un code si le compte existe ; réponse identique sinon."""
+def _code_for_account(db: Session, email: str, request: Request, purpose: str, tasks: BackgroundTasks) -> dict:
+    """Envoie un code si le compte existe ; réponse identique sinon (contenu, délai et limites)."""
     _mail_request(request)
+    _address_gate(email)
     user = _active_user(db, email)
     if user is None:
         return _sent()
-    return _send_code(db, user, request, purpose)
+    return _send_code(db, user, request, purpose, tasks)
 
 
 @router.post("/login-code", status_code=202)
-def login_code(body: EmailIn, request: Request, db: Session = Depends(get_db)):
+def login_code(body: EmailIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Connexion sans mot de passe : le code reçu se valide ensuite sur /verify-2fa."""
-    return _code_for_account(db, body.email, request, "login")
+    return _code_for_account(db, body.email, request, "login", tasks)
 
 
 @router.post("/forgot-password", status_code=202)
-def forgot_password(body: EmailIn, request: Request, db: Session = Depends(get_db)):
+def forgot_password(body: EmailIn, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Étape 1 du changement de mot de passe : envoi d'un code de réinitialisation."""
-    return _code_for_account(db, body.email, request, "reset")
+    return _code_for_account(db, body.email, request, "reset", tasks)
 
 
 @router.post("/reset-password")

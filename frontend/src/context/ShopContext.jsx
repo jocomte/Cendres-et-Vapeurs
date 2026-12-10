@@ -5,7 +5,7 @@ import useInterval from '../hooks/useInterval';
 import { useAuth } from './AuthContext';
 import { useLogs } from './LogContext';
 import { useUI } from './UIContext';
-import { productService, promoService, orderService } from '../services/shopService';
+import { productService, promoService, orderService, barterService } from '../services/shopService';
 import { PRODUCTS } from '../data/products';
 import { USE_MOCK_SHOP as USE_MOCK } from '../config'; // interrupteur de la boutique
 import { fr, round2 } from '../utils/format';
@@ -131,8 +131,9 @@ export function ShopProvider({ children }) {
     return { sub, disc, total: sub - disc };
   }, [cart, products, promo]);
 
-  /** Paiement simulé → commande, baisse du stock, facture */
-  const checkout = () =>
+  /** Paiement simulé (jeton) ou proposition de troc → commande, baisse du stock, facture.
+      payment = { method: 'card', card } | { method: 'barter', barter: { item, qty, value } } */
+  const checkout = (payment = { method: 'card' }) =>
     withLoader(async () => {
       try {
         const lines = Object.entries(cart).map(([id, qty]) => {
@@ -142,7 +143,8 @@ export function ShopProvider({ children }) {
         let num = `FAC-2026-${String(40 + orders.length).padStart(4, '0')}`;
         const date = new Date().toLocaleDateString('fr-FR');
         const items = lines.reduce((a, l) => a + l.qty, 0);
-        const saved = await orderService.create({ items: lines, discountCode: promo?.code ?? null });
+        const barter = payment.method === 'barter';
+        const saved = await orderService.create({ items: lines, discountCode: promo?.code ?? null, payment });
 
         if (saved) {
           // Mode API : la facture reprend EXACTEMENT ce que le serveur a facturé
@@ -155,13 +157,23 @@ export function ShopProvider({ children }) {
             const line = lines.find(l => l.id === p.id);
             return line ? { ...p, stock: Math.max(0, p.stock - line.qty) } : p;
           }));
-          setInvoice({ num, date, client: userName, lines, ...totals, promo: promo ? promo.label : '(aucune)' });
-          setOrders(list => [...list, { num, date, client: userName, items, total: totals.total, status: 'Payée' }]);
+          setInvoice({ num, date, client: userName, lines, ...totals, promo: promo ? promo.label : '(aucune)', pending: barter });
+          setOrders(list => [...list, {
+            num, date, client: userName, items, total: totals.total,
+            state: barter ? 'pending' : 'paid', status: barter ? 'En attente' : 'Payée', payment: barter ? 'Troc' : 'Jeton', mine: true
+          }]);
+          if (barter) {
+            barterService.mockPropose({
+              id: Date.now(), item: payment.barter.item, qty: Number(payment.barter.qty), value: Number(payment.barter.value),
+              state: 'proposed', status: 'À trancher', date, client: userName, orderNum: num, orderTotal: totals.total
+            });
+          }
         }
         setCart({});
         setPromo(null);
         setPayStep('invoice');
-        addLog(userName, `a réglé la commande ${num} (${fr(saved ? saved.total : totals.total)} Cu).`, 'ok');
+        const amount = `${fr(saved ? saved.total : totals.total)} Cu`;
+        addLog(userName, barter ? `a proposé un troc pour la commande ${num} (${amount}).` : `a réglé la commande ${num} (${amount}).`, 'ok');
       } catch (e) {
         toast(e.status, e.detail); // ex. 409 stock insuffisant, 404 code expiré
       }
@@ -179,11 +191,83 @@ export function ShopProvider({ children }) {
     productService.update(id, { price: product(id).base }).catch(e => toast(e.status, e.detail));
   };
 
+  /** Fiche produit : création, modification, retrait. Renvoie true si l'opération a abouti. */
+  const saveProduct = async (id, form) => {
+    try {
+      if (USE_MOCK) {
+        const data = { name: form.name.trim(), cat: form.cat.trim(), desc: form.desc?.trim() ?? '', base: Number(form.base), stock: Number(form.stock) };
+        if (id) update(id, p => ({ ...p, ...data }));
+        else setProducts(list => [...list, withUi({ ...data, id: `p${Date.now()}`, likes: 0 })]);
+      } else if (id) {
+        await productService.edit(id, form);
+      } else {
+        await productService.create(form);
+      }
+      addLog(userName, id ? `a mis à jour la fiche « ${form.name.trim()} ».` : `a mis en vitrine « ${form.name.trim()} ».`, 'ok');
+      refreshProducts();
+      return true;
+    } catch (e) {
+      toast(e.status, e.detail);
+      return false;
+    }
+  };
+
+  const deleteProduct = async id => {
+    const p = product(id);
+    try {
+      await productService.remove(id);
+      setProducts(list => list.filter(x => x.id !== id));
+      setCart(c => { const next = { ...c }; delete next[id]; return next; });
+      addLog(userName, `a retiré « ${p.name} » de la vitrine.`);
+    } catch (e) {
+      toast(e.status, e.detail);
+    }
+  };
+
+  /** Dashboard : livrer ou annuler une commande (l'annulation remet le stock en réserve) */
+  const setOrderStatus = async (order, status) => {
+    try {
+      await orderService.setStatus(order.num, status);
+      if (USE_MOCK) {
+        const label = { delivered: 'Livrée', cancelled: 'Annulée' }[status];
+        setOrders(list => list.map(o => (o.num === order.num ? { ...o, state: status, status: label } : o)));
+      } else {
+        refreshOrders();
+        refreshProducts();
+      }
+      addLog(userName, `${status === 'delivered' ? 'a livré' : 'a annulé'} la commande ${order.num}.`);
+      return true;
+    } catch (e) {
+      toast(e.status, e.detail);
+      return false;
+    }
+  };
+
+  /** Dashboard : accepter (commande payée) ou refuser (commande annulée) un troc */
+  const decideBarter = async (barter, accept) => {
+    try {
+      await barterService.decide(barter.id, accept);
+      if (USE_MOCK) {
+        setOrders(list => list.map(o => (o.num === barter.orderNum
+          ? { ...o, state: accept ? 'paid' : 'cancelled', status: accept ? 'Payée' : 'Annulée' }
+          : o)));
+      } else {
+        refreshOrders();
+        refreshProducts();
+      }
+      addLog(userName, `${accept ? 'a accepté' : 'a refusé'} le troc de la commande ${barter.orderNum}.`, accept ? 'ok' : 'info');
+      return true;
+    } catch (e) {
+      toast(e.status, e.detail);
+      return false;
+    }
+  };
+
   const value = {
     products, product, toggleLike, inspect, addToCart,
     cart, cartCount, changeQty, removeFromCart, promo, applyPromo, totals,
     payStep, setPayStep, invoice, checkout,
-    orders, restock, resetPrice
+    orders, refreshOrders, restock, resetPrice, saveProduct, deleteProduct, setOrderStatus, decideBarter
   };
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

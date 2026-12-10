@@ -5,6 +5,7 @@
   GET  /api/orders/{ref}               → détail
   GET  /api/orders/{ref}/invoice       → facture HTML imprimable (?embed=true : intégrée au site)
   GET  /api/orders/{ref}/invoice.pdf   → facture PDF (téléchargement)
+  PATCH /api/orders/{ref}/status       → livrer / annuler (Éditeur+) ; l'annulation remet le stock
 
 {ref} = numéro de facture (FAC-2026-0001, utilisé par le front) ou identifiant numérique.
 Pour les factures, le jeton peut passer en en-tête OU dans l'URL (?token=…) : un simple lien
@@ -22,7 +23,7 @@ from app.core.deps import get_current_user_optional, require_role, user_from_tok
 from app.core.roles import Role, role_of
 from app.core.security import BEARER
 from app.db.session import get_db
-from app.models import Discount, Order, User
+from app.models import BarterTransaction, Discount, Order, User
 from app.services import invoice, journal, shop
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -60,6 +61,12 @@ class CheckoutIn(BaseModel):
         return self
 
 
+def barter_brief(b: BarterTransaction) -> dict:
+    return {"id": b.id, "offered_item": b.offered_item, "offered_quantity": b.offered_quantity,
+            "estimated_value": float(b.estimated_value), "status": b.status,
+            "created_at": b.created_at, "decided_at": b.decided_at}
+
+
 def order_out(db: Session, order: Order) -> dict:
     """Commande au format du front (mappers.js → toOrder) : `items` = nombre d'articles,
     `client` = nom du client, `lines` = lignes réellement facturées."""
@@ -69,8 +76,11 @@ def order_out(db: Session, order: Order) -> dict:
     customer = db.get(User, order.user_id)
     discount = db.get(Discount, order.discount_id) if order.discount_id else None
     count = sum(line["quantity"] for line in lines)
+    barter = db.scalar(select(BarterTransaction).where(BarterTransaction.order_id == order.id)
+                       .order_by(BarterTransaction.id.desc()).limit(1))
     return {"id": order.id, "number": order.number, "status": order.status, "payment_method": order.payment_method,
-            "created_at": order.created_at, "paid_at": order.paid_at,
+            "created_at": order.created_at, "paid_at": order.paid_at, "delivered_at": order.delivered_at,
+            "barter": barter_brief(barter) if barter else None,
             "client": customer.display_name if customer else "Citoyen effacé",
             "client_email": customer.email if customer else None,
             "items": count, "item_count": count, "lines": lines,
@@ -123,6 +133,22 @@ def list_orders(scope: str | None = Query(None, pattern=r"^(mine|all)$"),
 @router.get("/{ref}")
 def get_order(ref: str, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
     return order_out(db, _visible_order(db, user, ref))
+
+
+class StatusIn(BaseModel):
+    status: str = Field(pattern=r"^(paid|delivered|cancelled)$")
+
+
+STATUS_VERB = {"delivered": "a livré", "cancelled": "a annulé", "paid": "a encaissé"}
+
+
+@router.patch("/{ref}/status")
+def change_status(ref: str, body: StatusIn, staff: User = Depends(require_role(Role.EDITOR)),
+                  db: Session = Depends(get_db)):
+    """Dashboard : payée → livrée / annulée ; en attente → annulée. Annuler remet le stock en réserve."""
+    order = shop.set_order_status(db, _visible_order(db, staff, ref), body.status)
+    journal.log(staff.display_name, f"{STATUS_VERB[body.status]} la commande {order.number}.", "info", staff.id)
+    return order_out(db, order)
 
 
 def _invoice_reader(token: str | None = Query(default=None),

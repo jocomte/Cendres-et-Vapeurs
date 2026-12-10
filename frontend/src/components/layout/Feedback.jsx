@@ -4,6 +4,7 @@ import { useUI } from '../../context/UIContext';
 import { useLogs } from '../../context/LogContext';
 import { GearPair } from '../icons';
 import { SULFUR_THRESHOLD } from '../../config';
+import { version } from '../../../package.json'; // même numéro que l'API et le tag git
 
 /** Bandeau rouge affiché quand le soufre dépasse le seuil */
 export function AlertBanner() {
@@ -50,7 +51,7 @@ export function Footer() {
         <span>
           Dernier signal : <span className="last-log">{last ? `${last.t} — ${last.who} ${last.text}` : ''}</span>
         </span>
-        <span>API REST v0.4.2 · FastAPI · MySQL · 200 OK</span>
+        <span>API REST v{version} · FastAPI · MySQL · 200 OK</span>
       </div>
     </footer>
   );

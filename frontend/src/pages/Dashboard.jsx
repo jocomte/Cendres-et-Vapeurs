@@ -7,6 +7,8 @@ import Tabs from '../components/dashboard/Tabs';
 import UsersPanel from '../components/dashboard/UsersPanel';
 import ProductsPanel from '../components/dashboard/ProductsPanel';
 import OrdersPanel from '../components/dashboard/OrdersPanel';
+import PromosPanel from '../components/dashboard/PromosPanel';
+import BartersPanel from '../components/dashboard/BartersPanel';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { useAir } from '../context/AirContext';
@@ -41,12 +43,20 @@ export default function Dashboard() {
     }
   };
 
-  const revenue = orders.reduce((a, o) => a + o.total, 0);
+  // Recettes : seulement l'encaissé (les trocs en attente et les annulations ne comptent pas)
+  const revenue = orders.filter(o => o.state === 'paid' || o.state === 'delivered').reduce((a, o) => a + o.total, 0);
+  const pending = orders.filter(o => o.state === 'pending').length;
 
   const modules = [
     { key: 'users', label: 'Utilisateurs', render: () => <UsersPanel users={users} isAdmin={isAdmin} onRoleChange={changeRole} myEmail={email} /> },
     { key: 'products', label: 'Produits', render: () => <ProductsPanel /> },
-    { key: 'orders', label: 'Commandes', render: () => <OrdersPanel /> }
+    { key: 'promos', label: 'Remises', render: () => <PromosPanel /> },
+    { key: 'orders', label: 'Commandes', render: () => <OrdersPanel /> },
+    {
+      key: 'barters',
+      label: <>Troc{pending > 0 && <span className="count" aria-label={`${pending} à trancher`}>{pending}</span>}</>,
+      render: () => <BartersPanel />
+    }
   ];
   const current = modules.find(m => m.key === tab);
 
@@ -62,7 +72,7 @@ export default function Dashboard() {
         </div>
         <div className="plate kpi">
           <span className="lbl">Commandes</span><b>{orders.length}</b>
-          <span className="muted tiny">depuis le début du cycle</span>
+          <span className="muted tiny">{pending > 0 ? `dont ${pending} troc(s) à trancher` : 'depuis le début du cycle'}</span>
         </div>
         <div className="plate kpi">
           <span className="lbl">Recettes</span><b>{fr(revenue)}</b>

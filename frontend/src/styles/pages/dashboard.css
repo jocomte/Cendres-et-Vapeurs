@@ -5,19 +5,24 @@
 .kpi-link { text-decoration: none; color: inherit; }
 .kpi-link:hover { color: inherit; }
 
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: -2px; }
-.tab { min-height: 44px; padding: 8px 18px; border-radius: 4px 4px 0 0; cursor: pointer; font: 600 13px var(--f-texte); background: var(--plaque); color: var(--texte); border: 2px solid var(--trait); }
-.tab[aria-selected=true] { background: var(--laiton); color: #1A140E; border-color: var(--laiton); }
-.tab-panel { padding: 8px 16px; }
-
 .role-select { min-width: 170px; padding: 6px 10px; }
-.gold { color: var(--laiton-clair); }
 
 /* ---------- Finitions ---------- */
 .kpi { transition: transform .2s, box-shadow .2s; }
 .kpi:hover { transform: translateY(-3px); }
 .kpi b { text-shadow: 0 0 18px #f0c98740; font-variant-numeric: tabular-nums; }
-.tab { background: linear-gradient(180deg, #2a221b, var(--plaque)); transition: color .15s, border-color .15s; }
-.tab:hover { color: var(--laiton-clair); border-color: var(--trait-3); }
-.tab[aria-selected=true] { background: var(--brass); border-color: #8a6230; text-shadow: 0 1px 0 #ffffff55; }
-.tab-panel { animation: fadein .25s ease-out; }
+
+/* Formulaires des modules (produits, remises) */
+.dash-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
+.dash-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; padding: 16px; margin-bottom: 14px; border: 1px dashed var(--trait-2); border-radius: 4px; }
+.dash-form .wide { grid-column: 1 / -1; }
+.dash-form .actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.tbl .fld.cell { padding: 6px 8px; min-height: 34px; }
+.tbl .num-cell { width: 90px; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.ok { color: var(--ok); }
+.pill.warn { color: var(--hausse); }
+.pill.off { color: var(--texte-2); }
+.danger-text { color: var(--danger); }
+.tab .count { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--danger); color: #1A140E; font-size: 11px; }
+.dash-invoice { margin-top: 16px; }

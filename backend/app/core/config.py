@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # --- Journal d'accès (#6) : une ligne access_logs par requête /api ---
     access_log_enabled: bool = True
 
+    # --- Documentation interactive (/docs, /redoc, /openapi.json) ---
+    # Fermée par défaut : elle donne à un attaquant la carte complète de l'API. DOCS_ENABLED=true pour développer.
+    docs_enabled: bool = False
+
     # --- Proxys de confiance : seuls eux peuvent transmettre l'IP du client (X-Forwarded-For) ---
     # Le proxy de Vite tourne sur la même machine que l'API.
     trusted_proxies: str = "127.0.0.1,::1"

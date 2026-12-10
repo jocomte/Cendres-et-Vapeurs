@@ -1,5 +1,5 @@
 @echo off
-rem Lance l'API Cendres & Vapeur sur http://127.0.0.1:8000 (Swagger : /docs)
+rem Lance l'API Cendres & Vapeur sur http://127.0.0.1:8000 (Swagger /docs : DOCS_ENABLED=true dans .env)
 cd /d "%~dp0"
 if not exist .venv (
   python -m venv .venv

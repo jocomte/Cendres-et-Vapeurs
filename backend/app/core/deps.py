@@ -47,7 +47,7 @@ def require_role(minimum: Role):
 
 
 def user_from_token(db: Session, token: str | None) -> User | None:
-    """Jeton passé hors en-tête (WebSocket, lien de facture) → compte actif, ou None s'il est
+    """Jeton passé hors en-tête (premier message du WebSocket du télégraphe) → compte actif, ou None s'il est
     absent, invalide, expiré ou si le compte est désactivé. Le rôle est relu en base."""
     if not token:
         return None

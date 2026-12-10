@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.access_log import access_log_middleware
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
+from app.core.headers import security_headers_middleware
 from app.db.session import SessionLocal
 from app.routers import air, auth, barters, cart, colony, health, orders, products, promos, telegraph, users
 from app.services import accounts
@@ -42,9 +43,12 @@ async def lifespan(_app: FastAPI):
         await monitor
 
 
-app = FastAPI(title="Cendres & Vapeur — API", version="0.4.0", lifespan=lifespan)
+# Documentation interactive fermée par défaut (DOCS_ENABLED=true dans backend/.env pour la rouvrir)
+docs = {} if settings.docs_enabled else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="Cendres & Vapeur — API", version="0.4.0", lifespan=lifespan, **docs)
 
 app.middleware("http")(access_log_middleware)
+app.middleware("http")(security_headers_middleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,

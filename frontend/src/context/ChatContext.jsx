@@ -1,7 +1,7 @@
 /* Télégraphe de l'ombre (chat éditeurs + admins).
    - Mode simulé : un camarade répond automatiquement après 1,4 s.
    - Mode API (issue #13) :
-     · connexion WebSocket sur /ws/telegraphe?token=<JWT> : le serveur vérifie
+     · connexion WebSocket sur /ws/telegraphe, jeton envoyé dans le 1er message : le serveur vérifie
        le rôle à la connexion ET à chaque envoi (Éditeur / Admin seulement) ;
      · l'historique est relu depuis SQL (GET /api/telegraphe/messages) ;
      · on n'envoie que le texte : l'auteur et le rôle sont lus dans le jeton
@@ -44,11 +44,9 @@ export function ChatProvider({ children }) {
   }, [userName]);
 
   const token = session.token() ?? '';
-  const { status, send: wsSend } = useWebSocket(
-    `${WS_URL}/ws/telegraphe?token=${encodeURIComponent(token)}`,
-    receive,
-    !USE_MOCK && allowed
-  );
+  // Jeton dans le premier message, jamais dans l'URL (journaux du serveur, historique du navigateur)
+  const authMessage = useMemo(() => ({ type: 'auth', token }), [token]);
+  const { status, send: wsSend } = useWebSocket(`${WS_URL}/ws/telegraphe`, receive, !USE_MOCK && allowed, authMessage);
 
   const send = useCallback(text => {
     if (!USE_MOCK) return wsSend({ content: text });

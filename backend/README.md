@@ -24,7 +24,7 @@ Quand les deux versions ne concordaient pas, voici ce qui a été retenu :
   `lines` = détail des lignes). Le code promo s'envoie en `discount_code` (front) ou `code`.
 - **Qui voit toutes les commandes** : éditeurs et administrateurs (mamad, pour le dashboard) ;
   un utilisateur ne voit que les siennes.
-- **Factures** : `{ref}` = numéro `FAC-…` (front) ou id ; jeton en en-tête **ou** dans l'URL (`?token=`).
+- **Factures** : `{ref}` = numéro `FAC-…` (front) ou id ; jeton dans l'en-tête `Authorization` uniquement.
 - **Planning** : réponses au format de mamad (`event_type`, `event_date`, `note_date`…), lues par le front ;
   en entrée, les noms de la branche planning (`type`, `date`, `time`) sont aussi acceptés.
 - **Codes 2FA** : un code de connexion ne peut pas servir à réinitialiser un mot de passe, et inversement.
@@ -45,7 +45,8 @@ uvicorn app.main:app --reload --port 8000     # ou : start-server.bat (Windows)
 - `SECRET_KEY` est obligatoire : l'API refuse de démarrer avec une clé vide, publique (`change-me`…) ou de
   moins de 32 caractères, **dans tous les environnements**. Avec une clé connue, n'importe qui signerait
   lui-même un jeton administrateur.
-- Swagger : http://localhost:8000/docs — Santé : http://localhost:8000/health (ou `/api/health`)
+- Santé : http://localhost:8000/health (ou `/api/health`). Swagger (http://localhost:8000/docs) est **fermé par
+  défaut** : `DOCS_ENABLED=true` dans `backend/.env` pour l'ouvrir pendant le développement (laissez-le fermé en démo).
 - Front React : `VITE_USE_MOCK=false` dans son `.env` ; le proxy Vite envoie `/api` et `/ws` vers le port 8000.
 
 Sans `SMTP_USER` dans `.env`, aucun e-mail n'est envoyé : **le code 2FA s'affiche dans le terminal
@@ -116,11 +117,28 @@ plafond : **429** avec l'en-tête `Retry-After` (secondes) et un message lisible
 | Codes promo essayés, par compte | 20 / 10 min | devinette des codes |
 | Fiches produit, par IP | 120 / min | |
 | Hausse du cours à la consultation | 1 par IP et par produit / 10 min | emballement de la bourse du cuivre |
+| Messages du télégraphe, par compte | 30 / min | inondation du chat |
 
 L'adresse IP est lue dans `X-Forwarded-For` **seulement** quand la requête vient d'un proxy de confiance
 (`TRUSTED_PROXIES`, par défaut `127.0.0.1,::1` : le proxy de Vite) ; on prend la dernière adresse, celle
 qu'ajoute le proxy. Un client direct ne peut donc pas choisir son IP. Les compteurs repartent de zéro au
 redémarrage d'uvicorn et ne sont pas partagés entre plusieurs processus.
+
+## Autres protections
+
+- **Bourse du cuivre** : la hausse automatique (consultation, achat) ne dépasse jamais **3 fois le cours de
+  base**. Un éditeur peut toujours fixer un cours plus haut à la main (`PATCH /api/products/{id}`).
+- **Troc** : au plus **2 trocs en attente** par compte (409 au-delà) et **20 articles** par commande payée en troc
+  (422). Un troc sans réponse depuis **48 h** est refusé d'office : commande annulée, stock et code promo rendus
+  (vérifié au plus une fois par minute, à la lecture du catalogue, au paiement et à chaque `GET /api/barters`).
+- **Aucun jeton dans une URL** : une URL finit dans le journal d'uvicorn, les proxys et l'historique du navigateur.
+  Les factures exigent l'en-tête `Authorization` ; le télégraphe reçoit le jeton dans son **premier message**.
+- **En-têtes de sécurité** sur toutes les réponses ([`app/core/headers.py`](app/core/headers.py)) :
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, une CSP sans aucun script
+  (`default-src 'none'`, `frame-ancestors 'none'`), `Referrer-Policy: no-referrer`, et `Cache-Control: no-store`
+  sur `/api`. Le front (Vite) envoie lui aussi `X-Frame-Options: DENY` et `frame-ancestors 'none'` :
+  aucun site ne peut afficher le dashboard dans un cadre invisible (clickjacking).
+- **Documentation interactive** (`/docs`, `/redoc`, `/openapi.json`) fermée par défaut (`DOCS_ENABLED`).
 
 ## Format d'erreur (toutes les routes)
 `{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle
@@ -175,11 +193,11 @@ Tous les montants sont **recalculés côté serveur** ; le front n'envoie que id
 | `PATCH /api/promos/{id}` *(Éditeur+)* | champs facultatifs, dont `is_active` | code mis à jour |
 | `DELETE /api/promos/{id}` *(Éditeur+)* | | 204 — 409 si le code figure sur une facture (le désactiver à la place) |
 | `POST /api/cart/discount` · `DELETE /api/cart/discount` | `{code}` | panier avec remise |
-| `POST /api/orders` | `{items?, discount_code?, payment_method?, card?, barter?}` | 201 commande : `number`, `client`, `items` (nb d'articles), `lines`, `subtotal`, `discount_code`, `discount_amount`, `total`, `status` |
+| `POST /api/orders` | `{items?, discount_code?, payment_method?, card?, barter?}` | 201 commande : `number`, `client`, `items` (nb d'articles), `lines`, `subtotal`, `discount_code`, `discount_amount`, `total`, `status` — troc : 409 si déjà 2 trocs en attente, 422 au-delà de 20 articles |
 | `GET /api/orders` | `?scope=mine\|all` | Utilisateur : ses commandes ; Éditeur+ : toutes par défaut |
 | `GET /api/orders/{ref}` | | détail (client ou Éditeur+, sinon 404) |
-| `GET /api/orders/{ref}/invoice` | `?token=` possible | facture **HTML** imprimable, au style du site |
-| `GET /api/orders/{ref}/invoice.pdf` | `?token=` possible | facture **PDF** (téléchargement) |
+| `GET /api/orders/{ref}/invoice` | `?embed=true` | facture **HTML** imprimable, au style du site (jeton en en-tête) |
+| `GET /api/orders/{ref}/invoice.pdf` | | facture **PDF** (téléchargement, jeton en en-tête) |
 | `PATCH /api/orders/{ref}/status` *(Éditeur+)* | `{status: delivered\|cancelled}` | payée → livrée / annulée, en attente → annulée ; l'annulation rend le stock et le code promo — 409 transition impossible |
 | `GET /api/barters` *(Éditeur+)* | `?status=proposed\|accepted\|refused` | propositions de troc avec `client`, `order_number`, `order_total` |
 | `POST /api/barters/{id}/accept` *(Éditeur+)* | | la commande passe en `paid` — 409 si déjà tranché |
@@ -200,7 +218,7 @@ Tous les montants sont **recalculés côté serveur** ; le front n'envoie que id
 ## Temps réel (WebSocket)
 | Canal | Rôle | Messages |
 |---|---|---|
-| `WS /ws/telegraphe?token=<JWT>` | Éditeur | envoi `{content}` ; reçu par tous : `{id, content, created_at, display_name, role_label}`. Fermeture **4401** (jeton) ou **4403** (rôle), rôle revérifié à chaque envoi |
+| `WS /ws/telegraphe` | Éditeur | 1er message `{type: "auth", token}` (sous 10 s), puis envoi `{content}` ; reçu par tous : `{id, content, created_at, display_name, role_label}`. Fermeture **4401** (jeton absent ou invalide) ou **4403** (rôle), rôle revérifié à chaque envoi, 30 messages/min par compte |
 | `GET /api/telegraphe/messages` | Éditeur | les 100 derniers messages |
 | `WS /ws/air` | Invité | `{type: "init", hist[48], …}` puis `{sulfur, alert, threshold}` toutes les 1,25 s (mesures `random.gauss` côté Python) |
 | `POST /api/air/spike` · `POST /api/air/vent` | Utilisateur | simule une éruption / ventile ; l'Alerte Rouge (> 75 ppm) est inscrite au journal |

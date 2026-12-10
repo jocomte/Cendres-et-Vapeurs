@@ -8,8 +8,9 @@
   PATCH /api/orders/{ref}/status       → livrer / annuler (Éditeur+) ; l'annulation remet le stock
 
 {ref} = numéro de facture (FAC-2026-0001, utilisé par le front) ou identifiant numérique.
-Pour les factures, le jeton peut passer en en-tête OU dans l'URL (?token=…) : un simple lien
-ne peut pas envoyer d'en-tête Authorization.
+Les factures exigent le jeton dans l'en-tête Authorization, comme toute l'API : un jeton dans l'URL
+(?token=…) finissait dans les journaux du serveur et l'historique du navigateur. Le front les charge
+avec l'en-tête puis les affiche (HTML dans une iframe isolée, PDF en fichier téléchargé).
 Une commande n'est visible que par son client ou un éditeur/administrateur (sinon 404 : on ne
 révèle pas l'existence d'une commande d'autrui).
 """
@@ -19,9 +20,8 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user_optional, require_role, user_from_token
+from app.core.deps import require_role
 from app.core.roles import Role, role_of
-from app.core.security import BEARER
 from app.db.session import get_db
 from app.models import BarterTransaction, Discount, Order, User
 from app.services import invoice, journal, shop
@@ -151,15 +151,7 @@ def change_status(ref: str, body: StatusIn, staff: User = Depends(require_role(R
     return order_out(db, order)
 
 
-def _invoice_reader(token: str | None = Query(default=None),
-                    header_user: User | None = Depends(get_current_user_optional),
-                    db: Session = Depends(get_db)) -> User:
-    user = header_user or user_from_token(db, token)
-    if user is None:
-        raise HTTPException(401, "session expirée, reconnectez-vous.", headers=BEARER)
-    if role_of(user) < Role.USER:
-        raise HTTPException(403, "Accréditation Utilisateur requise.")
-    return user
+_invoice_reader = require_role(Role.USER)  # jeton dans l'en-tête uniquement
 
 
 def _invoice_data(db: Session, user: User, ref: str):

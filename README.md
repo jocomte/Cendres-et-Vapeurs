@@ -20,7 +20,7 @@ Maquette Figma : https://www.figma.com/design/hHW24hvI6zxiHCWoUSrcXH/Cendres-et-
 | Étape | Commande | Adresse |
 |---|---|---|
 | 1. Base MySQL (si vous n'utilisez pas celle de l'équipe) | `docker compose up -d` | `localhost:3307` |
-| 2. API | `backend/start-server.bat` (détails : [backend/README.md](backend/README.md)) | http://127.0.0.1:8000/docs |
+| 2. API | `backend/start-server.bat` (détails : [backend/README.md](backend/README.md)) | http://127.0.0.1:8000/api/health (Swagger `/docs` avec `DOCS_ENABLED=true`) |
 | 3. Site | `cd frontend`, `npm install`, puis `npm run dev` (détails : [frontend/README.md](frontend/README.md)) | http://localhost:5173 |
 
 Sans API ni base, le site tourne aussi en **mode simulé** : `VITE_USE_MOCK=true` dans `frontend/.env`.

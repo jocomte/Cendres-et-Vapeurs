@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 import app.models as m
-from app.core.security import create_access_token
+from tests.authtokens import token_for
 from app.main import app
+from app.core.ratelimit import limiter
 from app.routers import colony
 from app.services import mailer, pricing
 from tests.conftest import PASSWORD
@@ -17,7 +18,7 @@ client = TestClient(app)
 
 
 def hdr(uid):
-    return {"Authorization": f"Bearer {create_access_token(uid)}"}
+    return {"Authorization": f"Bearer {token_for(uid)}"}
 
 
 @pytest.fixture
@@ -48,11 +49,17 @@ def test_login_code_then_verify(make_user, mails, db):
     assert any("2FA validée" in e for e in journal(db))
 
 
-def test_unknown_address_gets_the_same_answer(mails):
+def test_unknown_address_gets_the_same_answer(mails, make_user):
+    make_user(email="connu@zone-franche.org")
     for route in ("login-code", "forgot-password"):
-        r = client.post(f"/api/auth/{route}", json={"email": "personne@zone-franche.org"})
-        assert r.status_code == 202 and r.json()["sent"] is True
-    assert mails == {}
+        answers = []
+        for email in ("connu@zone-franche.org", "personne@zone-franche.org"):
+            first = client.post(f"/api/auth/{route}", json={"email": email})
+            again = client.post(f"/api/auth/{route}", json={"email": email})  # délai de 30 s : 429 pour les deux
+            answers.append((first.status_code, first.json(), again.status_code))
+        assert answers[0] == answers[1] and answers[0][0] == 202 and answers[0][2] == 429
+        limiter.reset()
+    assert set(mails) == {"connu@zone-franche.org"}
 
 
 def test_forgot_then_reset_password(make_user, mails):
@@ -190,15 +197,15 @@ def test_invoice_by_number_needs_the_token_in_the_header(make_user, product):
     assert client.get(url, headers=hdr(other)).status_code == 404
     assert client.get(url).status_code == 401
     # Le jeton dans l'URL n'est plus accepté : il finissait dans les journaux et l'historique
-    assert client.get(f"{url}?token={create_access_token(uid)}").status_code == 401
-    assert client.get(f"{url}.pdf?token={create_access_token(uid)}").status_code == 401
+    assert client.get(f"{url}?token={token_for(uid)}").status_code == 401
+    assert client.get(f"{url}.pdf?token={token_for(uid)}").status_code == 401
     assert client.get(f"{url}.pdf", headers=hdr(uid)).status_code == 200
 
 
 # ------------------------------------------------------------------ télégraphe (WebSocket)
 def test_telegraph_requires_token_and_editor_role(make_user):
     uid = make_user()
-    for token, code in (("", 4401), ("faux", 4401), (create_access_token(uid), 4403)):
+    for token, code in (("", 4401), ("faux", 4401), (token_for(uid), 4403)):
         with client.websocket_connect("/ws/telegraphe") as ws:
             ws.send_json({"type": "auth", "token": token})
             with pytest.raises(WebSocketDisconnect) as exc:
@@ -209,7 +216,7 @@ def test_telegraph_requires_token_and_editor_role(make_user):
 def test_telegraph_ignores_a_token_in_the_url(make_user):
     """Le jeton passe dans le premier message, jamais dans l'URL (journaux, historique)."""
     editor = make_user(role="editor", email="e@zone-franche.org")
-    with client.websocket_connect(f"/ws/telegraphe?token={create_access_token(editor)}") as ws:
+    with client.websocket_connect(f"/ws/telegraphe?token={token_for(editor)}") as ws:
         ws.send_json({"content": "sans authentification"})
         with pytest.raises(WebSocketDisconnect) as exc:
             ws.receive_json()
@@ -219,7 +226,7 @@ def test_telegraph_ignores_a_token_in_the_url(make_user):
 def test_telegraph_message_is_saved_and_broadcast(make_user):
     editor = make_user(role="editor", email="e@zone-franche.org")
     with client.websocket_connect("/ws/telegraphe") as ws:
-        ws.send_json({"type": "auth", "token": create_access_token(editor)})
+        ws.send_json({"type": "auth", "token": token_for(editor)})
         ws.send_json({"content": "  Convoi en route  ", "display_name": "Usurpateur"})
         msg = ws.receive_json()
     assert msg["content"] == "Convoi en route" and msg["display_name"] == "Editor"
@@ -289,20 +296,22 @@ def test_contact_form(monkeypatch, db):
     assert sent[0][0] == "comptoir@zone-franche.org" and sent[0][2] == "nina@zone-franche.org"
     assert client.post("/api/contact", json=body).status_code == 429  # anti-spam
     logs = client.get("/api/logs").json()
-    assert logs[0]["actor_label"] == "Nina" and logs[0]["kind"] == "info"
+    assert logs[0]["actor_label"] == "Bureau de poste" and logs[0]["kind"] == "info"
+    assert "« Nina » (nom non vérifié)" in logs[0]["message"]
     assert set(logs[0]) == {"id", "actor_label", "message", "kind", "created_at"}
 
 
 # ------------------------------------------------------------------ journal d'accès (#6)
 def test_access_log_records_api_requests_without_query_string(make_user, product, db):
     uid = make_user()
-    client.get("/api/products", headers=hdr(uid))
+    client.get("/api/orders", headers=hdr(uid))
     client.get("/api/orders/FAC-0/invoice?token=secret")
     client.get("/api/health")
+    client.get("/api/products")  # relu toutes les 4 s par le front : pas journalisé
     db.expire_all()
     rows = db.query(m.AccessLog).order_by(m.AccessLog.id).all()
     assert [(r.method, r.path, r.status_code, r.user_id) for r in rows] == [
-        ("GET", "/api/products", 200, uid),
+        ("GET", "/api/orders", 200, uid),
         ("GET", "/api/orders/FAC-0/invoice", 401, None),
     ]
 

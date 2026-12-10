@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit as rl
 from app.core.deps import require_role
 from app.core.roles import Role
 from app.db.session import get_db
@@ -97,6 +98,8 @@ def clear_cart(user: User = Depends(require_role(Role.USER)), db: Session = Depe
 
 @router.post("/discount")
 def apply_discount(body: CodeIn, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    # Même compteur que /api/promos/validate : 20 codes essayés par compte toutes les 10 minutes
+    rl.enforce(rl.PROMO_USER, str(user.id), "trop de codes essayés")
     cart = shop.get_cart(db, user)
     shop.apply_discount(db, cart, body.code)
     return order_out(db, cart)

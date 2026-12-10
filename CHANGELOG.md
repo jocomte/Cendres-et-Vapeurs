@@ -20,6 +20,17 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - En-têtes de sécurité sur l'API (`nosniff`, `X-Frame-Options`, CSP sans script, `no-store`, `no-referrer`) et sur le site servi par Vite (interdiction d'affichage dans un cadre : plus de clickjacking du dashboard) (#19).
 - Documentation interactive `/docs` fermée par défaut (`DOCS_ENABLED=true` pour la rouvrir en développement) (#19).
 - Télégraphe : 30 messages par minute et par compte (#19).
+- Inscription prouvée par e-mail : le compte reste inactif tant que le code reçu n'est pas validé. Inscrire l'adresse de quelqu'un d'autre ne la bloque plus, et `/register` ne révèle plus quelles adresses ont un compte (#19).
+- Jetons révocables : changer de mot de passe ferme toutes les sessions ouvertes, et la déconnexion ferme le jeton côté serveur (`POST /api/auth/logout`). Les jetons émis avant cette version sont refusés : chacun se reconnecte une fois (#19).
+- Journal : le nom libre du formulaire de contact n'apparaît plus comme auteur (« Bureau de poste », nom marqué non vérifié) : plus de fausse alerte signée « Moniteur » (#19).
+- Moniteur d'air : 6 éruptions ou ventilations par compte toutes les 10 minutes, 200 écrans branchés au plus (#19).
+- Le front utilise l'API réelle quand `VITE_USE_MOCK` n'est pas défini : le mode simulé ne s'active plus par oubli (#19).
+- Versions des dépendances Python figées dans `requirements.txt` (#19).
+- Stock : 30 articles par commande, 60 par compte sur 24 h et 10 commandes par heure. Le paiement étant simulé, un compte pouvait vider la boutique sans payer (#19).
+- Codes promo : la limite de 20 essais par compte vaut aussi pour le panier (`/api/cart/discount`) et le paiement, qui permettaient encore de deviner les codes (#19).
+- Plus rien ne révèle si une adresse a un compte : ni le temps de réponse (mot de passe factice vérifié, e-mails traités après la réponse), ni les refus (limites comptées pour toute adresse) (#19).
+- Noms réservés à l'inscription (« Moniteur », « Bureau de poste »…) : plus de fausse alerte signée « Moniteur » dans le journal (#19).
+- 240 requêtes `/api` par minute et par IP ; un vote n'écrit plus qu'une ligne de journal par jour, et le journal d'accès ignore les lectures répétées du front : la base ne se remplit plus en boucle (#19).
 
 ## [0.4.0] — 2026-12-09
 

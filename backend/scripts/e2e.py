@@ -82,7 +82,7 @@ class Campaign:
                                 .order_by(Product.id))
             expect(product is not None, "aucun produit avec au moins 10 en stock")
             self.pid, self.stock0, self.price0 = product.id, product.stock, float(product.price)
-        self.tok = {"user": create_access_token(self.citizen.id), "editor": create_access_token(self.editor.id)}
+        self.tok = {"user": create_access_token(self.citizen), "editor": create_access_token(self.editor)}
         self.promo_id = None
 
     def h(self, who: str) -> dict:

@@ -46,6 +46,13 @@ MONTH = Query(pattern=r"^\d{4}-\d{2}$")
 # =====================================================================
 SUBJECTS = {"Ravitaillement", "Réclamation sur une commande", "Signalement de fuite", "Candidature à la Guilde"}
 CONTACT_COOLDOWN = 30
+JOURNAL_ACTOR = "Bureau de poste"
+
+
+def _one_line(text: str, limit: int = 40) -> str:
+    """Nom tel que saisi, sur une ligne et raccourci : pas de faux message glissé après un retour à la ligne."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 _last_sent: dict[str, float] = {}  # anti-spam : 1 missive / 30 s par adresse IP
 
 
@@ -76,7 +83,9 @@ def contact(body: ContactIn, request: Request):
         raise HTTPException(502, f"échec de l'envoi de la missive : {exc}") from exc
     _last_sent[ip] = clock.time()
     rl.limiter.add(rl.MAIL_GLOBAL, "*")
-    journal.log(body.name.strip(), f"a expédié une missive : « {body.subj} ».")
+    # Le nom du formulaire est libre (« Moniteur », « ALERTE ROUGE »…) : il n'est jamais affiché comme auteur.
+    # L'entrée est signée « Bureau de poste » et le nom, cité entre guillemets, est marqué non vérifié.
+    journal.log(JOURNAL_ACTOR, f"missive « {body.subj} » reçue de « {_one_line(body.name)} » (nom non vérifié).")
     return {"id": ref}
 
 

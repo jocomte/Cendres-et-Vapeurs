@@ -1,16 +1,18 @@
 /* Configuration lue dans le fichier .env (Vite n'expose que les variables VITE_*) */
 
-/** true = tout est simulé dans le navigateur ; false = appels réels à l'API */
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+/** true = tout est simulé dans le navigateur ; false = appels réels à l'API.
+    Sans réglage, c'est l'API réelle : le mode simulé (rôle choisi librement, code 418207) ne s'active
+    que sur demande explicite (VITE_USE_MOCK=true), jamais par oubli le jour de la démo. */
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 /** Authentification : simulée ou réelle (vrai e-mail SMTP via l'API FastAPI de backend/).
     Par défaut, suit VITE_USE_MOCK. On peut brancher la vraie connexion seule
     (VITE_USE_MOCK_AUTH=false) pendant que le reste du site reste simulé. */
 const mockAuthEnv = import.meta.env.VITE_USE_MOCK_AUTH;
-export const USE_MOCK_AUTH = mockAuthEnv === undefined ? USE_MOCK : mockAuthEnv !== 'false';
+export const USE_MOCK_AUTH = mockAuthEnv === undefined ? USE_MOCK : mockAuthEnv === 'true';
 
 /** Interrupteur d'un domaine : suit VITE_USE_MOCK sauf si sa propre variable est définie */
-const flag = value => (value === undefined ? USE_MOCK : value !== 'false');
+const flag = value => (value === undefined ? USE_MOCK : value === 'true');
 
 /** Boutique (vitrine, likes, remises, commandes, factures) : issues #10 et #11 */
 export const USE_MOCK_SHOP = flag(import.meta.env.VITE_USE_MOCK_SHOP);

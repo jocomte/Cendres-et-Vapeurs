@@ -24,6 +24,10 @@ MAX_PENDING_BARTERS = 2                  # trocs en attente par compte
 MAX_BARTER_UNITS = 20                    # articles au total dans une commande payée en troc
 BARTER_TTL = timedelta(hours=48)         # au-delà, le troc est refusé d'office et le stock rendu
 EXPIRY_CHECK_EVERY = 60                  # secondes entre deux recherches de trocs expirés
+# Le paiement est simulé : acheter ne coûte rien. Sans plafond, un seul compte vidait la boutique
+# (50 lignes × 99 articles par commande, sans limite de commandes). Les commandes annulées ne comptent pas.
+MAX_UNITS_PER_ORDER = 30                 # articles au total dans une commande
+MAX_UNITS_PER_DAY = 60                   # articles commandés par compte sur 24 h glissantes
 _last_expiry_check = 0.0
 
 
@@ -207,6 +211,16 @@ def _next_number(db: Session, year: int) -> str:
     return f"{prefix}{seq:04d}"
 
 
+def units_last_24h(db: Session, user: User) -> int:
+    """Articles commandés par ce compte depuis 24 h : commandes payées ou livrées (date de paiement)
+    et trocs en attente (au plus 2, expirés au bout de 48 h)."""
+    since = utcnow() - timedelta(hours=24)
+    recent = or_(Order.status == "pending", (Order.status.in_(("paid", "delivered"))) & (Order.paid_at >= since))
+    return db.scalar(select(func.coalesce(func.sum(OrderItem.quantity), 0))
+                     .join(Order, Order.id == OrderItem.order_id)
+                     .where(Order.user_id == user.id, recent)) or 0
+
+
 def checkout(db: Session, user: User, payment_method: str, code: str | None,
              items: list[tuple[int, int]] | None, card: dict | None, barter: dict | None) -> Order:
     """Transforme le panier en commande, dans UNE transaction : tout passe ou rien."""
@@ -221,6 +235,13 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
         lines = order_lines(db, cart)
         if not lines:
             raise HTTPException(400, "le panier est vide.")
+        units = sum(line.quantity for line, _ in lines)
+        if units > MAX_UNITS_PER_ORDER:
+            raise HTTPException(422, f"une commande contient au plus {MAX_UNITS_PER_ORDER} articles.")
+        already = units_last_24h(db, user)
+        if already + units > MAX_UNITS_PER_DAY:
+            raise HTTPException(429, f"limite de {MAX_UNITS_PER_DAY} articles par 24 h atteinte "
+                                     f"({already} déjà commandés) : le comptoir sert tout le monde.")
 
         if code:
             cart.discount_id = find_valid_discount(db, code).id
@@ -231,7 +252,6 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
         if payment_method == "barter":
             if not barter:
                 raise HTTPException(422, "offre de troc requise (objet, quantité, valeur estimée).")
-            units = sum(line.quantity for line, _ in lines)
             if units > MAX_BARTER_UNITS:
                 raise HTTPException(422, f"un troc couvre au plus {MAX_BARTER_UNITS} articles : "
                                          f"réglez le reste au jeton ou en plusieurs fois.")

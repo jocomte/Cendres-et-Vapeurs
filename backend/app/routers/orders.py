@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit as rl
 from app.core.deps import require_role
 from app.core.roles import Role, role_of
 from app.db.session import get_db
@@ -103,6 +104,10 @@ def _visible_order(db: Session, user: User, ref: str) -> Order:
 
 @router.post("", status_code=201)
 def create_order(body: CheckoutIn, user: User = Depends(require_role(Role.USER)), db: Session = Depends(get_db)):
+    # 10 commandes validées par heure et par compte (le paiement est simulé : rien d'autre ne freine)
+    rl.ensure_allowed(rl.ORDER_USER, str(user.id), "trop de commandes")
+    if body.discount_code:  # sinon on devinerait les codes promo en tentant de payer
+        rl.enforce(rl.PROMO_USER, str(user.id), "trop de codes essayés")
     items = None
     if body.items:
         merged: dict[int, int] = {}
@@ -112,6 +117,7 @@ def create_order(body: CheckoutIn, user: User = Depends(require_role(Role.USER))
     order = shop.checkout(db, user, body.payment_method, body.discount_code, items,
                           body.card.model_dump() if body.card else None,
                           body.barter.model_dump() if body.barter else None)
+    rl.limiter.add(rl.ORDER_USER, str(user.id))
     verb = "a réglé" if order.status == "paid" else "a proposé un troc pour"
     journal.log(user.display_name, f"{verb} la commande {order.number} ({order.total} Cu).", "ok", user.id)
     return order_out(db, order)

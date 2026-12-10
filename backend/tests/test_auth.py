@@ -60,16 +60,22 @@ def test_register_stores_a_scrypt_hash_never_the_password(db, mails):
     assert user.role.code == "user"
 
 
-def test_register_email_is_case_insensitive(mails):
+def test_register_email_is_case_insensitive(mails, db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "otp_resend_cooldown", 0)  # pas de délai entre deux télégrammes
     assert register(email="Nina.V@Zone-Franche.org").status_code == 202
-    assert register(email=MAIL).status_code == 409
+    assert register(email=MAIL).status_code == 202  # reprend l'inscription en attente, sans doublon
+    assert db.query(User).filter(User.email == MAIL).count() == 1
 
 
-def test_register_duplicate_is_409(mails, make_user):
-    make_user(email=MAIL)
-    r = register()
-    assert r.status_code == 409
-    assert r.json()["detail"] == "un citoyen est déjà inscrit avec cette adresse."
+def test_register_on_a_taken_address_reveals_nothing(mails, make_user, db):
+    """Même réponse qu'une vraie inscription (on ne révèle pas les comptes), mais aucun code ne part
+    et le compte existant reste intact."""
+    uid = make_user(email=MAIL)
+    r = register(name="Usurpateur", password="AutreMotDePasse9")
+    assert r.status_code == 202 and r.json()["sent"] is True
+    assert mails == {}
+    user = db.get(User, uid)
+    assert user.display_name != "Usurpateur" and verify_password(PASSWORD, user.password_hash)
 
 
 @pytest.mark.parametrize("password,detail", [
@@ -93,16 +99,22 @@ def test_register_invalid_email(mails):
 
 def test_register_reserved_admin_email(mails, monkeypatch):
     monkeypatch.setattr(get_settings(), "admin_email", MAIL)
-    assert register().status_code == 409
+    assert register().status_code == 202 and mails == {}
 
 
-def test_register_is_cancelled_if_mail_fails(db, monkeypatch):
+def test_register_mail_failure_leaves_a_retakeable_pending_account(db, monkeypatch, mails):
+    """L'e-mail part après la réponse (sinon sa lenteur révélerait les comptes) : un échec SMTP ne renvoie
+    plus de 502, mais le code est retiré et une nouvelle inscription repart aussitôt."""
+    monkeypatch.setattr(get_settings(), "otp_resend_cooldown", 0)
     def boom(to, code):
         raise mailer.MailError("serveur SMTP injoignable")
     monkeypatch.setattr(mailer, "send_otp", boom)
-    r = register()
-    assert r.status_code == 502 and "serveur SMTP injoignable" in r.json()["detail"]
-    assert db.scalar(select(User).where(User.email == MAIL)) is None
+    assert register().status_code == 202
+    user = db.scalar(select(User).where(User.email == MAIL))
+    assert user is not None and user.is_active is False
+    assert db.query(TwoFactorSession).count() == 0
+    monkeypatch.setattr(mailer, "send_otp", lambda to, code: mails.__setitem__(to, code))
+    assert register().status_code == 202 and verify(MAIL, mails[MAIL]).status_code == 200
 
 
 # ---------- connexion ----------
@@ -209,7 +221,7 @@ def test_resend_replaces_the_previous_code(mails, make_user, monkeypatch):
 def test_resend_without_pending_login_is_404(mails, make_user):
     make_user(email=MAIL)
     r = client.post("/api/auth/resend", json={"email": MAIL})
-    assert r.status_code == 404 and r.json()["detail"] == "aucune connexion en cours, recommencez l'étape 1."
+    assert r.status_code == 202 and r.json()["sent"] is True and mails == {}  # rien en cours : même réponse, rien ne part
 
 
 # ---------- administrateur du .env ----------

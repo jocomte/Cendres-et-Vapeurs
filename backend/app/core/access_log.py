@@ -18,6 +18,8 @@ from app.models import AccessLog
 
 logger = logging.getLogger("cendres")
 SKIPPED_PATHS = {"/api/health"}
+# Lectures que le front répète toutes les 4 s : une ligne chacune remplirait la table sans rien apprendre
+SKIPPED_READS = {"/api/logs", "/api/products"}
 
 
 def _user_id(request: Request) -> int | None:
@@ -45,7 +47,8 @@ def _write(user_id: int | None, ip: str | None, method: str, path: str, status: 
 async def access_log_middleware(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if get_settings().access_log_enabled and path.startswith("/api") and path not in SKIPPED_PATHS:
+    skipped = path in SKIPPED_PATHS or (request.method == "GET" and path in SKIPPED_READS)
+    if get_settings().access_log_enabled and path.startswith("/api") and not skipped:
         ip = client_ip(request)  # IP réelle, même derrière le proxy de Vite
         await run_in_threadpool(_write, _user_id(request), ip, request.method, path, response.status_code)
     return response

@@ -5,7 +5,8 @@
   POST /api/barters/{id}/refuse    → la commande liée est annulée (stock et code promo rendus)
 
 Un troc naît au paiement (POST /api/orders avec payment_method = "barter") : la commande reste
-« en attente » tant qu'un éditeur ou un administrateur n'a pas tranché.
+« en attente » tant qu'un éditeur ou un administrateur n'a pas tranché, et au plus 48 h : passé ce
+délai, le troc est refusé d'office et le stock rendu. Un compte a au plus 2 trocs en attente.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -39,6 +40,7 @@ def _barter(db: Session, barter_id: int) -> BarterTransaction:
 @router.get("")
 def list_barters(status: str | None = Query(None, pattern=r"^(proposed|accepted|refused)$"),
                  staff: User = Depends(require_role(Role.EDITOR)), db: Session = Depends(get_db)):
+    shop.expire_stale_barters(db, force=True)  # le dashboard voit toujours l'état exact
     query = select(BarterTransaction).order_by(BarterTransaction.created_at.desc(), BarterTransaction.id.desc())
     if status:
         query = query.where(BarterTransaction.status == status)

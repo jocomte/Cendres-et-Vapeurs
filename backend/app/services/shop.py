@@ -4,7 +4,8 @@ Règle d'or : TOUT est recalculé côté serveur à partir de la base (prix, sto
 Le front n'envoie que des identifiants, des quantités et un code : jamais un montant.
 """
 import re
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException
@@ -16,6 +17,14 @@ from app.models import BarterTransaction, Discount, Order, OrderItem, Product, U
 CENT = Decimal("0.01")
 MAX_QTY_PER_LINE = 99
 DECLINED_TEST_CARD = "4000000000000002"  # carte de test : paiement toujours refusé
+
+# Troc : la commande réserve le stock tant qu'un éditeur n'a pas tranché. Sans limites, un seul compte
+# pouvait vider la boutique en enchaînant les propositions. D'où un plafond et une expiration.
+MAX_PENDING_BARTERS = 2                  # trocs en attente par compte
+MAX_BARTER_UNITS = 20                    # articles au total dans une commande payée en troc
+BARTER_TTL = timedelta(hours=48)         # au-delà, le troc est refusé d'office et le stock rendu
+EXPIRY_CHECK_EVERY = 60                  # secondes entre deux recherches de trocs expirés
+_last_expiry_check = 0.0
 
 
 def utcnow() -> datetime:
@@ -202,6 +211,7 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
              items: list[tuple[int, int]] | None, card: dict | None, barter: dict | None) -> Order:
     """Transforme le panier en commande, dans UNE transaction : tout passe ou rien."""
     from app.services import pricing  # import local : pricing dépend de ce module
+    expire_stale_barters(db)  # libère le stock des trocs abandonnés avant de le vérifier
     cart = get_cart(db, user)
     try:
         if items:  # le front peut envoyer son panier local plutôt que d'utiliser /api/cart
@@ -221,6 +231,13 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
         if payment_method == "barter":
             if not barter:
                 raise HTTPException(422, "offre de troc requise (objet, quantité, valeur estimée).")
+            units = sum(line.quantity for line, _ in lines)
+            if units > MAX_BARTER_UNITS:
+                raise HTTPException(422, f"un troc couvre au plus {MAX_BARTER_UNITS} articles : "
+                                         f"réglez le reste au jeton ou en plusieurs fois.")
+            if pending_barters(db, user) >= MAX_PENDING_BARTERS:
+                raise HTTPException(409, f"vous avez déjà {MAX_PENDING_BARTERS} trocs en attente : "
+                                         f"attendez la réponse du comptoir.")
         else:
             simulate_card_payment(card)
 
@@ -260,7 +277,8 @@ def checkout(db: Session, user: User, payment_method: str, code: str | None,
         if payment_method == "barter":
             db.add(BarterTransaction(user_id=user.id, order_id=cart.id, offered_item=barter["offered_item"],
                                      offered_quantity=barter["offered_quantity"],
-                                     estimated_value=money(barter["estimated_value"])))
+                                     estimated_value=money(barter["estimated_value"]),
+                                     created_at=utcnow()))  # en UTC, comme la comparaison d'expiration
         db.commit()
     except Exception:
         db.rollback()
@@ -291,6 +309,39 @@ def _cancel(db: Session, order: Order) -> None:
     if barter is not None:
         barter.status, barter.decided_at = "refused", utcnow()
     order.status = "cancelled"
+
+
+def pending_barters(db: Session, user: User) -> int:
+    return db.scalar(select(func.count()).select_from(BarterTransaction)
+                     .join(Order, Order.id == BarterTransaction.order_id)
+                     .where(BarterTransaction.user_id == user.id, BarterTransaction.status == "proposed",
+                            Order.status == "pending"))
+
+
+def expire_stale_barters(db: Session, force: bool = False) -> int:
+    """Refuse d'office les trocs restés sans réponse plus de 48 h : commande annulée, stock et code rendus.
+    Calcul « paresseux » (déclenché par le catalogue, le paiement et la liste des trocs), au plus
+    une fois par minute. Renvoie le nombre de trocs expirés."""
+    global _last_expiry_check
+    if not force and time.monotonic() - _last_expiry_check < EXPIRY_CHECK_EVERY:
+        return 0
+    _last_expiry_check = time.monotonic()
+    stale = db.scalars(select(BarterTransaction).where(BarterTransaction.status == "proposed",
+                                                       BarterTransaction.created_at < utcnow() - BARTER_TTL)).all()
+    expired = 0
+    try:
+        for barter in stale:
+            order = db.get(Order, barter.order_id) if barter.order_id else None
+            if order is not None and order.status == "pending":
+                _cancel(db, order)  # passe aussi le troc en « refused »
+            else:
+                barter.status, barter.decided_at = "refused", utcnow()
+            expired += 1
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return expired
 
 
 def set_order_status(db: Session, order: Order, status: str) -> Order:

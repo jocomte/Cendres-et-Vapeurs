@@ -2,7 +2,11 @@
   - consulter un produit fait monter son cours de 1 à 4 % ;
   - l'acheter le fait monter de 4 % ;
   - l'offre le fait redescendre doucement vers son cours de base (« dérive du marché »).
-Chaque variation volontaire est inscrite dans price_history."""
+Chaque variation volontaire est inscrite dans price_history.
+
+Plafond : la hausse automatique (consultation, achat) ne dépasse jamais 3 fois le cours de base.
+Sans lui, on pouvait faire grimper un prix sans fin jusqu'à dépasser la colonne DECIMAL(10,2) : produit
+inachetable et erreurs 500. Un éditeur peut toujours fixer un cours plus haut à la main (PATCH)."""
 import random
 import time
 from decimal import Decimal
@@ -14,6 +18,8 @@ from app.models import PriceHistory, Product
 from app.services.shop import money
 
 PURCHASE_RISE = Decimal("0.04")
+MAX_FACTOR = Decimal("3")                 # cours plafonné à 3 × le cours de base
+PRICE_CEILING = Decimal("99999999.99")    # maximum de la colonne DECIMAL(10,2)
 DRIFT_EVERY_SECONDS = 4
 _last_drift = 0.0
 
@@ -22,10 +28,16 @@ def view_rise() -> Decimal:
     return Decimal(str(random.uniform(0.01, 0.04)))
 
 
+def price_cap(product: Product) -> Decimal:
+    return min(money(Decimal(product.base_price) * MAX_FACTOR), PRICE_CEILING)
+
+
 def bump(db: Session, product: Product, pct: Decimal, reason: str) -> None:
-    """Fait monter le cours d'un produit (sans commit : l'appelant valide sa transaction)."""
+    """Fait monter le cours d'un produit, sans dépasser le plafond (sans commit : l'appelant valide)."""
     old = money(product.price)
-    new = money(old * (1 + pct))
+    new = min(money(old * (1 + pct)), price_cap(product))
+    if new <= old:  # déjà au plafond : ni hausse ni ligne d'historique
+        return
     set_price(db, product, new, reason, old=old)
 
 

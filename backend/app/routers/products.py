@@ -2,6 +2,7 @@
 
   GET    /api/products            → catalogue trié par nombre de likes (Invité) ; l'offre fait dériver les cours
   GET    /api/products/{id}       → détail (Invité) ; la consultation fait monter le cours de 1 à 4 %
+                                     (une hausse par IP et par produit toutes les 10 min, 120 fiches/min par IP)
   POST   /api/products/{id}/like  → ajoute mon vote (Utilisateur+)   → produit avec {likes, liked}
   DELETE /api/products/{id}/like  → retire mon vote (Utilisateur+)   → produit avec {likes, liked}
   POST   /api/products            → crée un produit (Éditeur+)
@@ -10,12 +11,13 @@
 """
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit as rl
 from app.core.deps import get_current_user_optional, require_role
 from app.core.roles import Role
 from app.db.session import get_db
@@ -83,12 +85,17 @@ def list_products(user: User | None = Depends(get_current_user_optional), db: Se
 
 
 @router.get("/{product_id}")
-def view_product(product_id: int, user: User | None = Depends(get_current_user_optional),
+def view_product(product_id: int, request: Request, user: User | None = Depends(get_current_user_optional),
                  db: Session = Depends(get_db)):
-    """La consultation fait monter le cours (+1 à 4 %), inscrit dans price_history."""
+    """La consultation fait monter le cours (+1 à 4 %), inscrit dans price_history.
+    Rafraîchir la fiche en boucle ne fait pas flamber le cours : une seule hausse par visiteur et par produit
+    toutes les 10 minutes (sinon ~600 requêtes suffiraient à dépasser la colonne DECIMAL(10,2))."""
+    ip = rl.client_ip(request)
+    rl.enforce(rl.PRODUCT_VIEW_IP, ip, "trop de consultations")
     product = active_product(db, product_id)
-    pricing.bump(db, product, pricing.view_rise(), "view")
-    db.commit()
+    if not rl.limiter.hit(rl.PRICE_BUMP, f"{ip}:{product.id}"):
+        pricing.bump(db, product, pricing.view_rise(), "view")
+        db.commit()
     return product_detail(db, product, user)
 
 

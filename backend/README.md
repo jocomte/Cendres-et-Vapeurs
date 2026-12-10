@@ -32,14 +32,19 @@ Quand les deux versions ne concordaient pas, voici ce qui a été retenu :
 ## Démarrage
 ```bash
 # 1. Base MySQL (à la racine du projet) : schéma + données de démo chargés au 1er lancement
+#    Mots de passe obligatoires dans le .env à la racine (modèle : .env.example)
 docker compose up -d          # MySQL sur 127.0.0.1:3307, phpMyAdmin sur http://localhost:8090
 
 # 2. API (dans backend/)
 python -m venv .venv && source .venv/bin/activate   # Windows : .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env          # Windows : copy .env.example .env
+python scripts/ensure_secret.py .env          # SECRET_KEY aléatoire (start-server.bat le fait tout seul)
 uvicorn app.main:app --reload --port 8000     # ou : start-server.bat (Windows)
 ```
+- `SECRET_KEY` est obligatoire : l'API refuse de démarrer avec une clé vide, publique (`change-me`…) ou de
+  moins de 32 caractères, **dans tous les environnements**. Avec une clé connue, n'importe qui signerait
+  lui-même un jeton administrateur.
 - Swagger : http://localhost:8000/docs — Santé : http://localhost:8000/health (ou `/api/health`)
 - Front React : `VITE_USE_MOCK=false` dans son `.env` ; le proxy Vite envoie `/api` et `/ws` vers le port 8000.
 
@@ -92,6 +97,30 @@ Le script parcourt l'API (RBAC, vitrine, bourse du cuivre, achat, facture, troc,
 journal, poste), les WebSockets (moniteur d'air, télégraphe), le serveur SMTP (connexion seulement)
 et le proxy du front. Il refuse de tourner sur une base distante (`--allow-remote` pour forcer)
 et remet le produit testé à son stock et à son cours d'origine.
+
+## Limitation des essais
+
+Compteurs en mémoire ([`app/core/ratelimit.py`](app/core/ratelimit.py)), à fenêtre glissante. Au-delà du
+plafond : **429** avec l'en-tête `Retry-After` (secondes) et un message lisible.
+
+| Règle | Plafond | Contre |
+|---|---|---|
+| Mots de passe erronés, par compte | 5 / 15 min, puis blocage même avec le bon | force brute ciblée |
+| Essais de connexion, par IP | 30 / 10 min | force brute sur plusieurs comptes |
+| Codes 2FA erronés, par compte (tous codes confondus) | 10 / 15 min | redemander un code toutes les 30 s |
+| Codes essayés, par IP (`verify-2fa`, `reset-password`) | 30 / 10 min | |
+| E-mails envoyés à une même adresse | 6 / heure | bombardement d'une boîte |
+| Demandes d'e-mail, par IP (même vers une adresse inconnue) | 20 / heure | |
+| E-mails envoyés au total (2FA + contact) | 300 / jour | épuisement du quota Gmail (≈ 500/jour) |
+| Inscriptions valables, par IP | 5 / heure | création de comptes en masse |
+| Codes promo essayés, par compte | 20 / 10 min | devinette des codes |
+| Fiches produit, par IP | 120 / min | |
+| Hausse du cours à la consultation | 1 par IP et par produit / 10 min | emballement de la bourse du cuivre |
+
+L'adresse IP est lue dans `X-Forwarded-For` **seulement** quand la requête vient d'un proxy de confiance
+(`TRUSTED_PROXIES`, par défaut `127.0.0.1,::1` : le proxy de Vite) ; on prend la dernière adresse, celle
+qu'ajoute le proxy. Un client direct ne peut donc pas choisir son IP. Les compteurs repartent de zéro au
+redémarrage d'uvicorn et ne sont pas partagés entre plusieurs processus.
 
 ## Format d'erreur (toutes les routes)
 `{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle

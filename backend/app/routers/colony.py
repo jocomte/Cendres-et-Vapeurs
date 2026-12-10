@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import ratelimit as rl
 from app.core.config import get_settings
 from app.core.deps import get_current_user_optional, require_role
 from app.core.roles import Role, role_of
@@ -60,10 +61,11 @@ def contact(body: ContactIn, request: Request):
     """Ouvert à tous (invités compris) : c'est le formulaire de contact public."""
     if body.subj not in SUBJECTS:
         raise HTTPException(422, "objet inconnu.")
-    ip = request.client.host if request.client else "?"
+    ip = rl.client_ip(request)  # IP réelle, même derrière le proxy de Vite (sinon limite commune à tous)
     wait = int(_last_sent.get(ip, 0) + CONTACT_COOLDOWN - clock.time())
     if wait > 0:
         raise HTTPException(429, f"une missive vient de partir, réessayez dans {wait} s.")
+    rl.ensure_allowed(rl.MAIL_GLOBAL, "*", "le télégraphe est saturé")  # quota Gmail partagé avec la 2FA
     inbox = get_settings().contact_inbox
     if not inbox:
         raise HTTPException(503, "aucune boîte de réception configurée (CONTACT_TO dans backend/.env).")
@@ -73,6 +75,7 @@ def contact(body: ContactIn, request: Request):
     except mailer.MailError as exc:
         raise HTTPException(502, f"échec de l'envoi de la missive : {exc}") from exc
     _last_sent[ip] = clock.time()
+    rl.limiter.add(rl.MAIL_GLOBAL, "*")
     journal.log(body.name.strip(), f"a expédié une missive : « {body.subj} ».")
     return {"id": ref}
 

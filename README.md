@@ -27,19 +27,18 @@ Sans API ni base, le site tourne aussi en **mode simulé** : `VITE_USE_MOCK=true
 
 ## Base de données
 
-La base MySQL de développement se lance avec Docker :
+La base MySQL de développement se lance avec Docker. Copiez d'abord [`.env.example`](.env.example) en `.env`
+à la racine et choisissez les mots de passe (`MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`) : docker compose refuse
+de démarrer sans eux. Reportez `MYSQL_PASSWORD` dans `DATABASE_URL` de `backend/.env`.
 
 ```bash
 docker compose up -d
 ```
 
-| Service | Adresse | Identifiants par défaut |
+| Service | Adresse | Identifiants |
 |---|---|---|
-| MySQL 8.4 | `localhost:3307`, base `cendres_et_vapeurs` | `cendres_app` / `local-dev-app` (root : `local-dev-root`) |
-| phpMyAdmin | http://localhost:8090 | connexion automatique en root |
-
-Les identifiants se changent dans un fichier `.env` à la racine (`MYSQL_ROOT_PASSWORD`, `MYSQL_USER`,
-`MYSQL_PASSWORD`, `MYSQL_DATABASE`). Ils sont réservés au développement.
+| MySQL 8.4 | `localhost:3307`, base `cendres_et_vapeurs` | `cendres_app` / `MYSQL_PASSWORD` du `.env` |
+| phpMyAdmin | http://localhost:8090 (ce PC uniquement) | connexion automatique en root |
 
 Le schéma ([`database/mysql/schema.sql`](database/mysql/schema.sql)) et les données de démonstration
 ([`database/mysql/seed.sql`](database/mysql/seed.sql)) sont chargés **uniquement à la première création**
@@ -47,8 +46,32 @@ de la base. Pour repartir d'une base neuve : `docker compose down -v` puis `dock
 (efface toutes les données). `schema.sql` commence par des `DROP TABLE` : ne l'exécutez pas à la main
 sur une base qui contient des données.
 
-Par défaut, le port 3307 est ouvert sur le réseau local pour que l'équipe puisse partager une base.
-Pour le limiter à votre PC, ajoutez `MYSQL_BIND=127.0.0.1` dans le `.env`.
+Par défaut, le port 3307 n'écoute que sur votre PC (`127.0.0.1`). Seul le PC qui partage la base avec
+l'équipe l'ouvre au réseau, avec `MYSQL_BIND=0.0.0.0` dans le `.env` **et** une règle de pare-feu qui
+n'autorise que les PC de l'équipe (PowerShell administrateur, adresses à adapter) :
+
+```powershell
+New-NetFirewallRule -DisplayName "MySQL equipe Cendres" -Direction Inbound -Protocol TCP -LocalPort 3307 `
+  -RemoteAddress 10.45.31.10,10.45.31.11 -Action Allow
+```
+
+### Sécuriser la base
+
+Jusqu'à la v0.4.0, `docker-compose.yml` donnait des mots de passe par défaut (`local-dev-app`,
+`local-dev-root`) : ils sont publics sur GitHub. Les variables du `.env` ne servent qu'à la **création**
+de la base : sur une base existante, changez les mots de passe dans MySQL, **avant** de modifier le `.env`.
+
+1. Générez deux mots de passe : `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+2. Ouvrez la console MySQL (mot de passe root actuel demandé) : `docker compose exec db mysql -uroot -p`
+3. Exécutez, avec vos nouveaux mots de passe :
+   ```sql
+   ALTER USER 'root'@'%' IDENTIFIED BY 'nouveau-root';
+   ALTER USER 'root'@'localhost' IDENTIFIED BY 'nouveau-root';
+   ALTER USER 'cendres_app'@'%' IDENTIFIED BY 'nouveau-app';
+   ```
+4. Reportez-les dans le `.env` à la racine (`MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`) et dans `DATABASE_URL`
+   de `backend/.env`, puis `docker compose up -d` (le conteneur est recréé, les données restent).
+5. Les coéquipiers qui utilisent une base partagée mettent à jour `DATABASE_URL` dans leur `backend/.env`.
 
 ## Contribuer
 

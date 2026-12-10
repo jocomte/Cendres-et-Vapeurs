@@ -1,7 +1,18 @@
+import logging
 from functools import lru_cache
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger("cendres")
+
+# Clés publiques (modèles .env.example, tutoriels) : n'importe qui pourrait signer un jeton administrateur.
+WEAK_SECRETS = {"", "change-me", "changeme", "secret", "secret-key", "your-secret-key", "dev"}
+MIN_SECRET_LENGTH = 32
+# Mots de passe MySQL publiés dans docker-compose.yml avant la v0.4.1 : à remplacer partout.
+PUBLIC_DB_PASSWORDS = ("local-dev-app", "local-dev-root")
+SECRET_HELP = ("générez-en une avec : python -c \"import secrets; print(secrets.token_urlsafe(48))\" "
+               "et collez-la dans backend/.env (SECRET_KEY=...).")
 
 
 class Settings(BaseSettings):
@@ -9,11 +20,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "dev"
-    # Base MySQL du docker-compose (schéma : database/mysql/schema.sql)
-    database_url: str = "mysql+pymysql://cendres_app:local-dev-app@127.0.0.1:3307/cendres_et_vapeurs?charset=utf8mb4"
+    # Base MySQL du docker-compose (schéma : database/mysql/schema.sql) ; mot de passe dans backend/.env
+    database_url: str = "mysql+pymysql://cendres_app@127.0.0.1:3307/cendres_et_vapeurs?charset=utf8mb4"
     # Front React (Vite) : port 5173 par défaut
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
-    secret_key: str = "change-me"
+    secret_key: str = ""  # obligatoire : refusée si vide, connue ou trop courte (voir _refuse_weak_secret)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 120  # 2 h, comme le serveur de mamad
 
@@ -41,11 +52,27 @@ class Settings(BaseSettings):
     # --- Journal d'accès (#6) : une ligne access_logs par requête /api ---
     access_log_enabled: bool = True
 
+    # --- Proxys de confiance : seuls eux peuvent transmettre l'IP du client (X-Forwarded-For) ---
+    # Le proxy de Vite tourne sur la même machine que l'API.
+    trusted_proxies: str = "127.0.0.1,::1"
+
     @model_validator(mode="after")
-    def _refuse_default_secret_outside_dev(self):
-        if self.app_env != "dev" and self.secret_key == "change-me":
-            raise ValueError("SECRET_KEY par défaut interdite hors environnement dev.")
+    def _refuse_weak_secret(self):
+        # Dans TOUS les environnements : avec une clé connue, on fabrique un jeton administrateur sans mot de passe.
+        key = self.secret_key.strip()
+        if key.lower() in WEAK_SECRETS:
+            raise ValueError(f"SECRET_KEY publique ou vide refusée : {SECRET_HELP}")
+        if len(key) < MIN_SECRET_LENGTH:
+            raise ValueError(f"SECRET_KEY trop courte ({len(key)} caractères, {MIN_SECRET_LENGTH} minimum) : "
+                             f"{SECRET_HELP}")
+        if any(f":{pw}@" in self.database_url for pw in PUBLIC_DB_PASSWORDS):
+            logger.warning("DATABASE_URL utilise un mot de passe MySQL publié sur GitHub : changez-le "
+                           "(voir « Sécuriser la base » dans README.md).")
         return self
+
+    @property
+    def trusted_proxies_set(self) -> set[str]:
+        return {p.strip() for p in self.trusted_proxies.split(",") if p.strip()}
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -12,6 +12,9 @@ Repris du serveur de mamad (récupération de compte) :
   POST /api/auth/forgot-password  → envoie un code de réinitialisation                          (202)
   POST /api/auth/reset-password   → {email, code, password} : nouveau mot de passe
 Ces deux envois répondent pareil que l'adresse existe ou non (on ne révèle pas les comptes).
+
+Limitation des essais (app/core/ratelimit.py) : mots de passe et codes par compte et par IP,
+e-mails par adresse, par IP et au total (quota Gmail). Au-delà : 429 avec l'en-tête Retry-After.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
@@ -21,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.deps import require_role
 from app.core.errors import FIELD_MESSAGES
+from app.core import ratelimit as rl
 from app.core.passwords import hash_password, password_problem, verify_password
 from app.core.roles import Role, role_code
 from app.core.security import create_access_token
@@ -62,8 +66,8 @@ class ResetIn(BaseModel):
 
 
 # ---------- Outils ----------
-def _client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+def _client_ip(request: Request) -> str:
+    return rl.client_ip(request)
 
 
 def _active_user(db: Session, email: str) -> User | None:
@@ -79,7 +83,11 @@ def _sent() -> dict:
 def _send_code(db: Session, user: User, request: Request, purpose: str = "login") -> dict:
     wait = otp.seconds_before_resend(db, user)
     if wait:
-        raise HTTPException(429, f"un télégramme vient de partir, réessayez dans {wait} s.")
+        raise rl.too_many(wait, "un télégramme vient de partir")
+    # Une même boîte ne reçoit pas plus de 6 télégrammes par heure, et le site pas plus de 300 par jour :
+    # on ne peut ni inonder quelqu'un, ni épuiser le quota Gmail dont dépend la 2FA de tout le monde.
+    rl.ensure_allowed(rl.MAIL_EMAIL, user.email, "trop de télégrammes envoyés à cette adresse")
+    rl.ensure_allowed(rl.MAIL_GLOBAL, "*", "le télégraphe est saturé")
     code, challenge = otp.new_code(db, user, _client_ip(request), purpose)
     try:
         mailer.send_otp(user.email, code)
@@ -87,17 +95,28 @@ def _send_code(db: Session, user: User, request: Request, purpose: str = "login"
         db.delete(challenge)  # e-mail non parti : pas de délai d'attente pour réessayer
         db.commit()
         raise HTTPException(502, f"échec de l'envoi du télégramme : {exc}") from exc
+    rl.limiter.add(rl.MAIL_EMAIL, user.email)
+    rl.limiter.add(rl.MAIL_GLOBAL, "*")
     return _sent()
 
 
-def _check_code(db: Session, user: User | None, code: str, purpose: str) -> None:
-    if user is None:
-        raise HTTPException(401, BAD_CODE)
-    result = otp.check(db, user, code, purpose)
+def _check_code(db: Session, user: User | None, email: str, code: str, purpose: str) -> None:
+    # Le plafond de 5 essais par code ne suffit pas : on peut redemander un code toutes les 30 s.
+    # On compte donc aussi les échecs par compte, tous codes confondus.
+    key = accounts.normalize_email(email)
+    rl.ensure_allowed(rl.VERIFY_FAIL_EMAIL, key, "trop de codes erronés pour ce compte")
+    result = otp.check(db, user, code, purpose) if user is not None else "bad"
+    if result == "ok":
+        return
+    rl.limiter.add(rl.VERIFY_FAIL_EMAIL, key)
     if result == "too_many":
         raise HTTPException(429, "trop d'essais, demandez un nouveau code.")
-    if result != "ok":
-        raise HTTPException(401, BAD_CODE)
+    raise HTTPException(401, BAD_CODE)
+
+
+def _mail_request(request: Request) -> None:
+    """Toute demande d'e-mail compte pour l'IP, même vers une adresse inconnue (aucun e-mail ne part alors)."""
+    rl.enforce(rl.MAIL_REQUEST_IP, _client_ip(request), "trop de demandes de télégramme")
 
 
 # ---------- Routes ----------
@@ -115,6 +134,9 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(422, FIELD_MESSAGES["name"])
     if accounts.find_by_email(db, email) is not None:
         raise HTTPException(409, "un citoyen est déjà inscrit avec cette adresse.")
+    # Comptés seulement pour une inscription valable : une faute de frappe ne bloque personne
+    rl.enforce(rl.REGISTER_IP, _client_ip(request), "trop d'inscriptions depuis cette adresse")
+    _mail_request(request)
     try:
         user = accounts.create_user(db, name, email, body.password)
     except IntegrityError:
@@ -130,15 +152,22 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/login", status_code=202)
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    key = accounts.normalize_email(body.email)
+    rl.enforce(rl.LOGIN_IP, _client_ip(request))
+    # 5 mauvais mots de passe → compte bloqué 15 min, même pour le bon mot de passe (sinon le blocage ne sert à rien).
+    # Le blocage vaut aussi pour une adresse inconnue : la réponse ne révèle pas si le compte existe.
+    rl.ensure_allowed(rl.LOGIN_FAIL_EMAIL, key, "trop de mots de passe erronés pour ce compte")
     user = _active_user(db, body.email)
     # Même message dans les deux cas : on ne révèle pas si l'adresse existe
     if user is None or not verify_password(body.password, user.password_hash):
+        rl.limiter.add(rl.LOGIN_FAIL_EMAIL, key)
         raise HTTPException(401, BAD_CREDENTIALS)
     return _send_code(db, user, request)
 
 
 @router.post("/resend", status_code=202)
 def resend(body: EmailIn, request: Request, db: Session = Depends(get_db)):
+    _mail_request(request)
     user = _active_user(db, body.email)
     if user is None or not otp.has_pending(db, user):
         raise HTTPException(404, "aucune connexion en cours, recommencez l'étape 1.")
@@ -146,9 +175,10 @@ def resend(body: EmailIn, request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/verify-2fa")
-def verify(body: VerifyIn, db: Session = Depends(get_db)):
+def verify(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
+    rl.enforce(rl.VERIFY_IP, _client_ip(request), "trop de codes essayés")
     user = _active_user(db, body.email)
-    _check_code(db, user, body.code, "login")
+    _check_code(db, user, body.email, body.code, "login")
 
     user.last_login_at = otp.utcnow()
     db.commit()
@@ -166,6 +196,7 @@ def me(user: User = Depends(require_role(Role.USER))):
 # ---------- Récupération de compte (serveur de mamad) ----------
 def _code_for_account(db: Session, email: str, request: Request, purpose: str) -> dict:
     """Envoie un code si le compte existe ; réponse identique sinon."""
+    _mail_request(request)
     user = _active_user(db, email)
     if user is None:
         return _sent()
@@ -185,13 +216,14 @@ def forgot_password(body: EmailIn, request: Request, db: Session = Depends(get_d
 
 
 @router.post("/reset-password")
-def reset_password(body: ResetIn, db: Session = Depends(get_db)):
+def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db)):
     """Étape 2 : code de réinitialisation + nouveau mot de passe."""
     problem = password_problem(body.password)
     if problem:
         raise HTTPException(422, problem)
+    rl.enforce(rl.VERIFY_IP, _client_ip(request), "trop de codes essayés")
     user = _active_user(db, body.email)
-    _check_code(db, user, body.code, "reset")
+    _check_code(db, user, body.email, body.code, "reset")
     user.password_hash = hash_password(body.password)
     db.commit()
     journal.log(user.display_name, "a changé son mot de passe.", "info", user.id)

@@ -7,6 +7,14 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 
 ## [Non publié]
 
+### Sécurité
+- La base MySQL n'écoute plus que sur le PC qui la lance (`MYSQL_BIND=127.0.0.1` par défaut) ; le PC qui partage la base avec l'équipe l'ouvre explicitement, avec une règle de pare-feu (#19).
+- Plus aucun mot de passe MySQL par défaut dans `docker-compose.yml` : `MYSQL_ROOT_PASSWORD` et `MYSQL_PASSWORD` sont obligatoires dans le `.env` à la racine (modèle `.env.example`). Procédure pour changer ceux d'une base existante dans le README (#19).
+- L'API refuse de démarrer avec une `SECRET_KEY` vide, publique (`change-me`…) ou de moins de 32 caractères, dans tous les environnements ; `start-server.bat` génère une clé aléatoire propre à chaque PC (`scripts/ensure_secret.py`) (#19).
+- Limitation des essais : connexion, code 2FA, réinitialisation du mot de passe, envois d'e-mails (par adresse, par IP et au total), inscriptions, codes promo et consultation des produits. Réponse 429 avec `Retry-After` (#19).
+- La consultation d'un produit ne fait plus monter son cours qu'une fois par visiteur toutes les 10 minutes : rafraîchir la fiche en boucle ne fait plus flamber le prix (#19).
+- L'API lit l'IP réelle des visiteurs derrière le proxy de Vite : limites anti-spam et journal d'accès par visiteur, et non plus communs à tous. Le proxy remplace `X-Forwarded-For` au lieu de le compléter : un visiteur ne peut plus y glisser une fausse adresse (uvicorn la retenait) pour contourner les limites (#19).
+
 ## [0.4.0] — 2026-12-09
 
 Première version publiée depuis `main` : backend fusionné, application React et tous les modules du cahier des charges.

@@ -134,16 +134,22 @@ class Campaign:
         expect(likes == sorted(likes, reverse=True), f"ordre {likes}")
         return f"{len(rows)} produits"
 
-    @check("Bourse", "consulter fait monter le cours et l'inscrit dans price_history")
+    @check("Bourse", "consulter fait monter le cours une fois par visiteur (price_history), pas en boucle")
     def view_rise(self):
-        with SessionLocal() as db:
-            before = db.scalar(select(func.count()).select_from(PriceHistory).where(PriceHistory.product_id == self.pid))
-        body = self.c.get(f"/api/products/{self.pid}").json()
-        with SessionLocal() as db:
-            after = db.scalar(select(func.count()).select_from(PriceHistory).where(PriceHistory.product_id == self.pid))
-        expect(body["price"] > body["previous_price"], f"{body['previous_price']} → {body['price']}")
-        expect(after == before + 1, "aucune ligne price_history")
-        return f"{body['previous_price']} → {body['price']} Cu"
+        def history():
+            with SessionLocal() as db:
+                return db.scalar(select(func.count()).select_from(PriceHistory)
+                                 .where(PriceHistory.product_id == self.pid))
+        before = history()
+        first = self.c.get(f"/api/products/{self.pid}").json()
+        second = self.c.get(f"/api/products/{self.pid}").json()
+        added = history() - before
+        expect(second["price"] == first["price"], f"le cours monte en boucle : {first['price']} → {second['price']}")
+        expect(added <= 1, f"{added} lignes price_history pour deux consultations")
+        if added == 0:  # script relancé dans les 10 min : la hausse de ce visiteur est déjà comptée
+            return f"hausse déjà comptée pour cette IP (10 min), cours stable à {first['price']} Cu"
+        expect(first["price"] > first["previous_price"], f"{first['previous_price']} → {first['price']}")
+        return f"{first['previous_price']} → {first['price']} Cu, puis stable"
 
     @check("Vitrine", "like puis retrait du like (Utilisateur)")
     def like(self):

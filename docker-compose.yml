@@ -3,15 +3,18 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-dev-root}
+      # Mots de passe obligatoires, dans le .env à la racine (modèle : .env.example). Aucun mot de passe par
+      # défaut : une valeur écrite ici serait publique sur GitHub, donc connue de n'importe quel attaquant.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?définissez MYSQL_ROOT_PASSWORD dans le .env à la racine (voir .env.example)}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-cendres_et_vapeurs}
       MYSQL_USER: ${MYSQL_USER:-cendres_app}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-local-dev-app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?définissez MYSQL_PASSWORD dans le .env à la racine (voir .env.example)}
       TZ: Europe/Paris
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
     ports:
-      # Base partagée sur le réseau local : les coéquipiers se connectent à <IP du PC hôte>:3307
-      - "${MYSQL_BIND:-0.0.0.0}:3307:3306"
+      # Par défaut, la base n'écoute que sur ce PC. Pour la partager avec l'équipe (PC principal seulement) :
+      # MYSQL_BIND=0.0.0.0 dans le .env, des mots de passe forts et une règle de pare-feu (voir README.md).
+      - "${MYSQL_BIND:-127.0.0.1}:3307:3306"
     volumes:
       - db_data:/var/lib/mysql
       - ./database/mysql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -27,7 +30,7 @@ services:
     environment:
       PMA_HOST: db
       PMA_USER: root
-      PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-dev-root}
+      PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD:?définissez MYSQL_ROOT_PASSWORD dans le .env à la racine}
       UPLOAD_LIMIT: 64M
     ports:
       - "127.0.0.1:8090:80"

@@ -9,7 +9,7 @@ from starlette.websockets import WebSocketDisconnect
 
 import app.models as m
 from app.core import ratelimit as rl
-from app.core.security import create_access_token
+from tests.authtokens import token_for
 from app.main import app
 from app.routers import telegraph
 from app.services import pricing, shop
@@ -20,7 +20,7 @@ BARTER = {"payment_method": "barter",
 
 
 def hdr(uid):
-    return {"Authorization": f"Bearer {create_access_token(uid)}"}
+    return {"Authorization": f"Bearer {token_for(uid)}"}
 
 
 @pytest.fixture
@@ -122,7 +122,7 @@ def test_telegraph_closes_when_no_auth_message_arrives(editor, monkeypatch):
 
 def test_telegraph_floods_are_capped(editor):
     with client.websocket_connect("/ws/telegraphe") as ws:
-        ws.send_json({"type": "auth", "token": create_access_token(editor)})
+        ws.send_json({"type": "auth", "token": token_for(editor)})
         for i in range(rl.TELEGRAPH_USER.limit):
             ws.send_json({"content": f"message {i}"})
             assert ws.receive_json()["content"] == f"message {i}"

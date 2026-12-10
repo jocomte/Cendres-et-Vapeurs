@@ -45,6 +45,12 @@ export const authService = {
     return api.post('/api/auth/resend', { email });
   },
 
+  /** Déconnexion : le serveur refuse ensuite ce jeton jusqu'à son expiration */
+  logout(token) {
+    if (USE_MOCK_AUTH) return fake({ ok: true });
+    return api.post('/api/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } });
+  },
+
   /** Étape 2 : vérifie le code. Réponse : { token, role, name } */
   verify2fa(email, code, demoRole) {
     if (USE_MOCK_AUTH) {

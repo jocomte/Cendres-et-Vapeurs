@@ -60,16 +60,24 @@ def test_register_stores_a_scrypt_hash_never_the_password(db, mails):
     assert user.role.code == "user"
 
 
-def test_register_email_is_case_insensitive(mails):
+def test_register_email_is_case_insensitive(mails, db):
     assert register(email="Nina.V@Zone-Franche.org").status_code == 202
-    assert register(email=MAIL).status_code == 409
+    for ch in db.query(TwoFactorSession).all():  # délai de 30 s entre deux envois écoulé
+        ch.created_at -= timedelta(seconds=60)
+    db.commit()
+    assert register(email=MAIL).status_code == 202  # reprend l'inscription en attente, sans doublon
+    assert db.query(User).filter(User.email == MAIL).count() == 1
 
 
-def test_register_duplicate_is_409(mails, make_user):
-    make_user(email=MAIL)
-    r = register()
-    assert r.status_code == 409
-    assert r.json()["detail"] == "un citoyen est déjà inscrit avec cette adresse."
+def test_register_on_a_taken_address_reveals_nothing(mails, make_user, db):
+    """Même réponse qu'une vraie inscription (on ne révèle pas les comptes), mais aucun code ne part
+    et le compte existant reste intact."""
+    uid = make_user(email=MAIL)
+    r = register(name="Usurpateur", password="AutreMotDePasse9")
+    assert r.status_code == 202 and r.json()["sent"] is True
+    assert mails == {}
+    user = db.get(User, uid)
+    assert user.display_name != "Usurpateur" and verify_password(PASSWORD, user.password_hash)
 
 
 @pytest.mark.parametrize("password,detail", [
@@ -93,7 +101,7 @@ def test_register_invalid_email(mails):
 
 def test_register_reserved_admin_email(mails, monkeypatch):
     monkeypatch.setattr(get_settings(), "admin_email", MAIL)
-    assert register().status_code == 409
+    assert register().status_code == 202 and mails == {}
 
 
 def test_register_is_cancelled_if_mail_fails(db, monkeypatch):

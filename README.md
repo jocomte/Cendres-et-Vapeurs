@@ -24,6 +24,8 @@ Maquette Figma : https://www.figma.com/design/hHW24hvI6zxiHCWoUSrcXH/Cendres-et-
 | 3. Site | `cd frontend`, `npm install`, puis `npm run dev` (détails : [frontend/README.md](frontend/README.md)) | http://localhost:5173 |
 
 Sans API ni base, le site tourne aussi en **mode simulé** : `VITE_USE_MOCK=true` dans `frontend/.env`.
+Sans ce réglage, c'est toujours l'API réelle : le mode simulé (rôle choisi librement) ne s'active jamais par oubli.
+Le site et l'API restent en HTTP sur la machine locale : ne les ouvrez pas au réseau (voir [backend/README.md](backend/README.md#http-ou-https)).
 
 ## Base de données
 

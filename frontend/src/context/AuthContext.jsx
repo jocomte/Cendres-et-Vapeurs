@@ -62,7 +62,7 @@ export function AuthProvider({ children }) {
     addLog('Visiteur anonyme', 'est entré en lecture seule.');
   }, [email, addLog]);
 
-  const logout = useCallback(() => {
+  const endSession = useCallback(() => {
     if (role) addLog(userName, 's’est déconnecté.');
     session.clear();
     setRole(null);
@@ -70,11 +70,19 @@ export function AuthProvider({ children }) {
     setPending(null);
   }, [role, userName, addLog]);
 
-  // L'API a refusé le jeton (expiré ou falsifié) → déconnexion
+  /** Déconnexion demandée : le serveur ferme aussi le jeton (refusé ensuite, même s'il a été copié).
+      Sans réponse du serveur, on déconnecte quand même le navigateur. */
+  const logout = useCallback(() => {
+    const token = session.token(); // lu AVANT d'effacer la session : la requête part après
+    if (token) authService.logout(token).catch(() => {});
+    endSession();
+  }, [endSession]);
+
+  // L'API a refusé le jeton (expiré, falsifié ou déjà fermé) → déconnexion locale seulement
   useEffect(() => {
-    window.addEventListener('cv:unauthorized', logout);
-    return () => window.removeEventListener('cv:unauthorized', logout);
-  }, [logout]);
+    window.addEventListener('cv:unauthorized', endSession);
+    return () => window.removeEventListener('cv:unauthorized', endSession);
+  }, [endSession]);
 
   const value = useMemo(
     () => ({ role, email, userName, level: levelOf(role), pending, register, requestCode, requestLoginCode, verifyCode, resendCode, enterAsGuest, logout }),

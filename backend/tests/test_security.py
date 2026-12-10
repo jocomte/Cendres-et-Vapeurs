@@ -8,7 +8,7 @@ from starlette.requests import Request
 import app.models as m
 from app.core import ratelimit as rl
 from app.core.config import Settings, get_settings
-from app.core.security import create_access_token
+from tests.authtokens import token_for
 from app.main import app
 from tests.conftest import PASSWORD
 
@@ -17,7 +17,7 @@ MAIL = "cible@zone-franche.org"
 
 
 def hdr(uid):
-    return {"Authorization": f"Bearer {create_access_token(uid)}"}
+    return {"Authorization": f"Bearer {token_for(uid)}"}
 
 
 def login(email=MAIL, password=PASSWORD):

@@ -66,11 +66,12 @@ alembic revision --autogenerate -m "description"    # pour les évolutions suiva
 ## Authentification (contrat partagé avec le front)
 | Endpoint | Corps | Réponse |
 |---|---|---|
-| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — 409 adresse déjà prise, 422 mot de passe faible |
+| `POST /api/auth/register` | `{name, email, password}` | 202 `{sent, expires_in, mode}` — même réponse si l'adresse a déjà un compte (aucun code ne part alors), 422 mot de passe faible |
 | `POST /api/auth/login` | `{email, password}` | 202 `{sent, expires_in, mode}` — 401 identique que l'adresse existe ou non |
 | `POST /api/auth/resend` | `{email}` | 202 — 404 aucune connexion en cours, 429 moins de 30 s depuis le dernier envoi |
 | `POST /api/auth/verify-2fa` | `{email, code}` | 200 `{token, role, name}` — 401 code faux/expiré, 429 après 5 essais |
 | `GET /api/auth/me` | jeton `Bearer` | profil du citoyen connecté |
+| `POST /api/auth/logout` | jeton `Bearer` | 200 `{ok}` — ce jeton est refusé ensuite (401), même s'il a été copié |
 | `POST /api/auth/login-code` | `{email}` | 202 — connexion sans mot de passe, le code se valide sur `/verify-2fa` |
 | `POST /api/auth/forgot-password` | `{email}` | 202 — code de réinitialisation (même réponse si l'adresse est inconnue) |
 | `POST /api/auth/reset-password` | `{email, code, password}` | 200 `{ok}` — 401 code faux, 422 mot de passe faible |
@@ -79,8 +80,18 @@ alembic revision --autogenerate -m "description"    # pour les évolutions suiva
   `scrypt$sel$empreinte` (même format que `server/users.py`) ; les comptes du seed (bcrypt) sont acceptés.
 - Codes 2FA : 6 chiffres tirés avec `secrets`, stockés **hachés** (HMAC-SHA256) dans `two_factor_sessions`,
   valables 5 min, 5 essais, un seul code valable à la fois, consommé à l'usage.
+- **Inscription prouvée par e-mail** : le compte est créé inactif (`is_active = FALSE`) et ne s'active qu'avec le
+  code reçu (`/verify-2fa`). Tant qu'il est en attente, il ne permet ni connexion, ni code, ni réinitialisation.
+  Une nouvelle inscription sur une adresse jamais confirmée **reprend** le compte en attente : inscrire l'adresse
+  de quelqu'un d'autre ne la bloque plus. Et `/register` ne révèle plus quelles adresses ont un compte.
 - Jeton JWT (HS256, 2 h) : `sub` = id utilisateur. Le rôle et le nom qu'il contient sont informatifs :
   **le rôle est relu en base à chaque requête**.
+- **Jetons révocables** ([`app/core/security.py`](app/core/security.py)) :
+  - chaque jeton porte une empreinte du mot de passe (`pwd`, HMAC avec `SECRET_KEY`) : **changer de mot de
+    passe ferme toutes les sessions ouvertes**, y compris un jeton volé ;
+  - `POST /api/auth/logout` met l'identifiant du jeton (`jti`) sur liste noire jusqu'à son expiration. Cette
+    liste est en mémoire : un redémarrage d'uvicorn l'efface (le jeton expire de toute façon sous 2 h).
+  - Un jeton émis avant cette version (sans `pwd` ni `jti`) est refusé : chacun se reconnecte une fois.
 
 ## Tests
 ```bash
@@ -118,6 +129,7 @@ plafond : **429** avec l'en-tête `Retry-After` (secondes) et un message lisible
 | Fiches produit, par IP | 120 / min | |
 | Hausse du cours à la consultation | 1 par IP et par produit / 10 min | emballement de la bourse du cuivre |
 | Messages du télégraphe, par compte | 30 / min | inondation du chat |
+| Éruptions et ventilations (`/api/air/…`), par compte | 6 / 10 min | journal rempli en boucle |
 
 L'adresse IP est lue dans `X-Forwarded-For` **seulement** quand la requête vient d'un proxy de confiance
 (`TRUSTED_PROXIES`, par défaut `127.0.0.1,::1` : le proxy de Vite) ; on prend la dernière adresse, celle
@@ -139,6 +151,20 @@ redémarrage d'uvicorn et ne sont pas partagés entre plusieurs processus.
   sur `/api`. Le front (Vite) envoie lui aussi `X-Frame-Options: DENY` et `frame-ancestors 'none'` :
   aucun site ne peut afficher le dashboard dans un cadre invisible (clickjacking).
 - **Documentation interactive** (`/docs`, `/redoc`, `/openapi.json`) fermée par défaut (`DOCS_ENABLED`).
+- **Journal non usurpable** : le nom saisi dans le formulaire de contact n'est jamais affiché comme auteur.
+  L'entrée est signée « Bureau de poste » et cite le nom, sur une ligne, marqué « nom non vérifié ».
+- **Moniteur d'air** : au plus 200 écrans branchés en même temps sur `/ws/air` (fermeture 1013 au-delà).
+- **Dépendances figées** : `requirements.txt` fixe chaque version (`==`), testée ; `package-lock.json` fait de
+  même pour le front.
+
+## HTTP ou HTTPS
+
+Tout passe en HTTP **en clair** : mots de passe, codes 2FA et jetons. C'est sans risque tant que le site et
+l'API restent sur la machine qui les lance, ce qui est le réglage par défaut : uvicorn écoute sur
+`127.0.0.1` (`start-server.bat`) et Vite sur `localhost`. **N'ouvrez pas** le site au réseau
+(`npm run dev -- --host`, `uvicorn --host 0.0.0.0`) : un voisin du wifi lirait tout. Pour une démo sur
+plusieurs PC, chacun lance le site chez lui et seule la base est partagée (voir le README racine). Une mise
+en ligne réelle passerait derrière un proxy HTTPS (Caddy, nginx + Let's Encrypt).
 
 ## Format d'erreur (toutes les routes)
 `{"status": 404, "detail": "Ressource introuvable."}` — `detail` est toujours une chaîne, affichée telle

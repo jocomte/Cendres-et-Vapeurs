@@ -1,11 +1,18 @@
 """Authentification en deux étapes, même contrat que server/main.py de mamad
 (le front React l'appelle via src/services/authService.js) :
 
-  POST /api/auth/register    → crée le compte puis envoie un code 2FA par e-mail      (202)
+  POST /api/auth/register    → crée le compte EN ATTENTE puis envoie un code par e-mail (202)
   POST /api/auth/login       → vérifie le mot de passe puis envoie un code 2FA          (202)
   POST /api/auth/resend      → renvoie un code (1 envoi max toutes les 30 s)           (202)
   POST /api/auth/verify-2fa  → vérifie le code et renvoie { token, role, name }
+                               (pour une inscription : le code prouve l'adresse et active le compte)
   GET  /api/auth/me          → profil du citoyen connecté (jeton requis)
+  POST /api/auth/logout      → ferme la session côté serveur : le jeton est refusé ensuite
+
+Inscription : le compte reste inactif (is_active = FALSE) tant que le code reçu par e-mail n'est pas
+validé. Inscrire l'adresse de quelqu'un d'autre ne la bloque donc plus : une nouvelle inscription sur une
+adresse jamais confirmée reprend le compte en attente. Et /register répond pareil que l'adresse ait déjà
+un compte ou non (aucun code ne part alors) : on ne révèle plus quelles adresses sont inscrites.
 
 Repris du serveur de mamad (récupération de compte) :
   POST /api/auth/login-code       → connexion sans mot de passe : code envoyé, puis /verify-2fa (202)
@@ -17,17 +24,18 @@ Limitation des essais (app/core/ratelimit.py) : mots de passe et codes par compt
 e-mails par adresse, par IP et au total (quota Gmail). Au-delà : 429 avec l'en-tête Retry-After.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.deps import require_role
+from app.core.deps import bearer_scheme, require_role
 from app.core.errors import FIELD_MESSAGES
 from app.core import ratelimit as rl
 from app.core.passwords import hash_password, password_problem, verify_password
 from app.core.roles import Role, role_code
-from app.core.security import create_access_token
+from app.core.security import create_access_token, decode_token, revoke
 from app.db.session import get_db
 from app.models import User
 from app.services import accounts, journal, mailer, otp
@@ -124,26 +132,36 @@ def _mail_request(request: Request) -> None:
 def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     s = get_settings()
     email = accounts.normalize_email(body.email)
-    if s.admin_email and email == accounts.normalize_email(s.admin_email):
-        raise HTTPException(409, "cette adresse est réservée au compte administrateur.")
     problem = password_problem(body.password)
     if problem:
         raise HTTPException(422, problem)
     name = body.name.strip()
     if len(name) < 2:
         raise HTTPException(422, FIELD_MESSAGES["name"])
-    if accounts.find_by_email(db, email) is not None:
-        raise HTTPException(409, "un citoyen est déjà inscrit avec cette adresse.")
     # Comptés seulement pour une inscription valable : une faute de frappe ne bloque personne
     rl.enforce(rl.REGISTER_IP, _client_ip(request), "trop d'inscriptions depuis cette adresse")
     _mail_request(request)
+    existing = accounts.find_by_email(db, email)
+    reserved = bool(s.admin_email) and email == accounts.normalize_email(s.admin_email)
+    if reserved or (existing is not None and existing.is_active):
+        # Adresse déjà inscrite : même réponse qu'une inscription réussie, mais aucun code ne part
+        # (le titulaire se connecte ou utilise « mot de passe oublié »).
+        return _sent()
+    if existing is not None:
+        # Inscription jamais confirmée (peut-être faite par un autre) : celui qui prouvera l'adresse la reprend.
+        # Le code part d'abord : si l'envoi est refusé (délai de 30 s, quota), rien n'est modifié.
+        sent = _send_code(db, existing, request, "register")
+        existing.display_name = name
+        existing.password_hash = hash_password(body.password)
+        db.commit()
+        return sent
     try:
-        user = accounts.create_user(db, name, email, body.password)
-    except IntegrityError:
+        user = accounts.create_user(db, name, email, body.password, active=False)
+    except IntegrityError:  # inscription simultanée sur la même adresse
         db.rollback()
-        raise HTTPException(409, "un citoyen est déjà inscrit avec cette adresse.") from None
+        return _sent()
     try:
-        return _send_code(db, user, request)
+        return _send_code(db, user, request, "register")
     except HTTPException:
         db.delete(user)  # e-mail non parti → on annule l'inscription pour pouvoir réessayer
         db.commit()
@@ -168,29 +186,42 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
 @router.post("/resend", status_code=202)
 def resend(body: EmailIn, request: Request, db: Session = Depends(get_db)):
     _mail_request(request)
-    user = _active_user(db, body.email)
+    user = accounts.find_by_email(db, body.email)
     if user is None or not otp.has_pending(db, user):
         raise HTTPException(404, "aucune connexion en cours, recommencez l'étape 1.")
-    return _send_code(db, user, request)
+    return _send_code(db, user, request, "login" if user.is_active else "register")
 
 
 @router.post("/verify-2fa")
 def verify(body: VerifyIn, request: Request, db: Session = Depends(get_db)):
     rl.enforce(rl.VERIFY_IP, _client_ip(request), "trop de codes essayés")
-    user = _active_user(db, body.email)
-    _check_code(db, user, body.email, body.code, "login")
+    user = accounts.find_by_email(db, body.email)
+    new_account = user is not None and not user.is_active  # inscription en attente de preuve de l'adresse
+    _check_code(db, user, body.email, body.code, "register" if new_account else "login")
 
+    user.is_active = True
     user.last_login_at = otp.utcnow()
     db.commit()
-    journal.log(user.display_name, "a prouvé sa citoyenneté (2FA validée).", "ok", user.id)
+    if new_account:
+        journal.log(user.display_name, "a rejoint la colonie (adresse prouvée).", "ok", user.id)
+    else:
+        journal.log(user.display_name, "a prouvé sa citoyenneté (2FA validée).", "ok", user.id)
     role = role_code(user)
-    token = create_access_token(user.id, extra={"name": user.display_name, "role": role})
+    token = create_access_token(user, extra={"name": user.display_name, "role": role})
     return {"token": token, "role": role, "name": user.display_name}
 
 
 @router.get("/me")
 def me(user: User = Depends(require_role(Role.USER))):
     return {"id": user.id, "name": user.display_name, "email": user.email, "role": role_code(user)}
+
+
+@router.post("/logout")
+def logout(_: User = Depends(require_role(Role.USER)),
+           creds: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+    """Déconnexion côté serveur : ce jeton est refusé jusqu'à son expiration, même s'il a été copié."""
+    revoke(decode_token(creds.credentials))
+    return {"ok": True}
 
 
 # ---------- Récupération de compte (serveur de mamad) ----------
@@ -224,7 +255,7 @@ def reset_password(body: ResetIn, request: Request, db: Session = Depends(get_db
     rl.enforce(rl.VERIFY_IP, _client_ip(request), "trop de codes essayés")
     user = _active_user(db, body.email)
     _check_code(db, user, body.email, body.code, "reset")
-    user.password_hash = hash_password(body.password)
+    user.password_hash = hash_password(body.password)  # nouvelle empreinte : tous les anciens jetons tombent
     db.commit()
-    journal.log(user.display_name, "a changé son mot de passe.", "info", user.id)
+    journal.log(user.display_name, "a changé son mot de passe (sessions ouvertes fermées).", "info", user.id)
     return {"ok": True}

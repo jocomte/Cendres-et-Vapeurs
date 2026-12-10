@@ -20,6 +20,12 @@ Versions : [SemVer](https://semver.org/lang/fr/), règles détaillées dans [CON
 - En-têtes de sécurité sur l'API (`nosniff`, `X-Frame-Options`, CSP sans script, `no-store`, `no-referrer`) et sur le site servi par Vite (interdiction d'affichage dans un cadre : plus de clickjacking du dashboard) (#19).
 - Documentation interactive `/docs` fermée par défaut (`DOCS_ENABLED=true` pour la rouvrir en développement) (#19).
 - Télégraphe : 30 messages par minute et par compte (#19).
+- Inscription prouvée par e-mail : le compte reste inactif tant que le code reçu n'est pas validé. Inscrire l'adresse de quelqu'un d'autre ne la bloque plus, et `/register` ne révèle plus quelles adresses ont un compte (#19).
+- Jetons révocables : changer de mot de passe ferme toutes les sessions ouvertes, et la déconnexion ferme le jeton côté serveur (`POST /api/auth/logout`). Les jetons émis avant cette version sont refusés : chacun se reconnecte une fois (#19).
+- Journal : le nom libre du formulaire de contact n'apparaît plus comme auteur (« Bureau de poste », nom marqué non vérifié) : plus de fausse alerte signée « Moniteur » (#19).
+- Moniteur d'air : 6 éruptions ou ventilations par compte toutes les 10 minutes, 200 écrans branchés au plus (#19).
+- Le front utilise l'API réelle quand `VITE_USE_MOCK` n'est pas défini : le mode simulé ne s'active plus par oubli (#19).
+- Versions des dépendances Python figées dans `requirements.txt` (#19).
 
 ## [0.4.0] — 2026-12-09
 
